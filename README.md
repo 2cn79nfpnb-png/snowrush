@@ -111,4 +111,4 @@ docs/screenshots/     README 用截图
 
 - [Three.js](https://threejs.org) r149，MIT。
 - 代码与游戏设计：本项目作者，**MIT License**（见 [LICENSE](LICENSE)）。
-- `src/tex/` 里的贴图是开发期找的占位素材，**不在 MIT 授权范围内**，见 [src/tex/README.md](src/tex/README.md)；商用或再分发前请换成自己的素材。
+- `src/tex/` 里的贴图是开发期找的占位素材，**不在 MIT 授权范围内**，见 [NOTICE.md](NOTICE.md) 与 [src/tex/README.md](src/tex/README.md)；商用或再分发前请换成自己的素材。
