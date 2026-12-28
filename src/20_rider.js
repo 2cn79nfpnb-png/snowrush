@@ -726,13 +726,24 @@ function updatePlayer(dt) {
     const climbVy = (ny - P.y) / Math.max(dt, 0.001);
     P.vyGround = damp(P.vyGround, climbVy, 18, dt);
     const speedNow = Math.hypot(P.vx, P.vz);
-    // 腾空判定（台口 / 断崖）
-    if (ny < P.y - (0.75 + speedNow * dt * 0.95) && speedNow > 5) {
+    /* ---- 腾空判定：用弹道和地面比，而不是拍一个固定阈值 ----
+       贴地时垂直速度 = 沿坡速度 vyGround；把下一帧的“自由落体位置”和地面比：
+       地面掉得比弹道还快 → 脚下空了 → 起跳腾空（凸坡口 / 断崖 / 岩石落差都会触发）。
+       反过来地面在弹道之上 → 被压回地面（凹坑 / 落地坡）。 */
+    const vyBall = clamp(P.vyGround, -34, 18);
+    const ballY = P.y + vyBall * dt - 0.5 * GRAV * dt * dt;
+    const gap = ballY - ny;                       // >0 地面低于弹道
+    const cliff = ny < P.y - (0.30 + speedNow * dt * 0.55 + 0.12);
+    if ((gap > 0.055 + speedNow * dt * 0.06 && speedNow > 5.5) || (cliff && speedNow > 3.0)) {
       P.grounded = false; P.airTime = 0.0001;
-      P.y += speedNow * dt * 0.3;
-      P.vy = clamp(P.vyGround, 0.5, 14) + (climbVy > 1 ? 0.6 : 0);
+      // 起跳初速：保留坡面垂直速度（上坡 = 被抛起，下坡 = 继续下坠），别硬塞一个正数
+      P.vy = clamp(vyBall, -16, 15);
+      if (gap > 0.9) P.vy = Math.max(P.vy, -3.5);   // 突然的大落差：先抬一下，手感上像“飞出去”
+      P.y = Math.max(ballY, ny + 0.02);
+      P.vyGround = 0;
       P.spinAngle = P.spinTarget = 0; P.flipAngle = P.flipTarget = 0; P.boardFlipT = 0;
       P.grabTime = 0;
+      if (gap > 1.6 && speedNow > 9 && window.HUD) HUD.toast('🪂 冲出落差！', '#9be6ff');
     } else {
       P.y = ny;
     }

@@ -434,11 +434,14 @@ html.ink .trickItem small{color:#000!important}
 <div id="start" class="hidden">
   <div class="sLogo">
     <div class="logo"><div class="logo-cn">雪境狂飙</div><div class="logo-en">SNOWRUSH</div></div>
-    <div class="tag">电影级写实开放雪山 · 高清材质 · 物理碰撞 · 单板 / 双板 / 雪橇 / 滑板 / 雪地摩托 · 4K 240Hz</div>
+    <div class="tag" id="tagLine">电影级写实开放雪山 · 高清材质 · 物理碰撞 · 单板 / 双板 / 雪橇 / 滑板 / 雪地摩托 · 4K 240Hz</div>
   </div>
   <div class="sRide">
-    <div class="secTitle">选择你的雪具 / 载具</div>
-    <div id="rideRow"></div>
+    <div id="rideBox">
+      <div class="secTitle" id="rideTitle">选择你的雪具 / 载具</div>
+      <div id="rideRow"></div>
+    </div>
+    <div id="sportNote" class="secTitle" style="display:none">本图不用载具 · 直接开始</div>
     <div class="sHalf"><div class="secTitle">地图 / 极限运动</div><div id="mapRow"></div></div>
     <div class="sHalf"><div class="secTitle">雪服配色</div><div id="outfitRow"></div></div>
   </div>
@@ -470,7 +473,7 @@ html.ink .trickItem small{color:#000!important}
       <h3>地图 / 极限运动</h3>
       <div class="pRow" id="pMapRow"></div>
     </div>
-    <div class="pSec">
+    <div class="pSec" id="pRideBox">
       <h3>雪具 / 载具</h3>
       <div class="pRow" id="pRideRow"></div>
     </div>

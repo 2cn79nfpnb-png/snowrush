@@ -74,6 +74,7 @@ const HUD = {
       });
       orow.appendChild(d);
     });
+    if (window.HUD && HUD.syncSportUI) HUD.syncSportUI();
     const mrow = $id('mapRow');
     if (mrow && typeof SPORTS !== 'undefined') {
       mrow.innerHTML = '';
@@ -212,6 +213,22 @@ const HUD = {
     $id('btnRestart').addEventListener('click', () => { HUD.closePause(); G.score = 0; G.combo = 0; HUD.endMission(null); if (G.sport !== 'snow' && window.placeForSport) { placeForSport(); applySportVisual(); } else placePlayer(G.spawnAt); });
     $id('btnTitle').addEventListener('click', () => HUD.backToTitle());
   },
+  /* 非雪上地图（攀岩 / 翼装）不需要选载具：整块隐藏，换成一行说明 */
+  syncSportUI() {
+    const snow = G.sport === 'snow';
+    const rb = $id('rideBox'); if (rb) rb.style.display = snow ? '' : 'none';
+    const sn = $id('sportNote');
+    if (sn) {
+      sn.style.display = snow ? 'none' : '';
+      sn.textContent = G.sport === 'climb' ? '🧗 绝壁攀岩 · 不需要载具，空手攀爬' : G.sport === 'wingsuit' ? '🪂 翼装峡谷 · 穿戴翼装，不需要载具' : '';
+    }
+    const pb = $id('pRideBox'); if (pb) pb.style.display = snow ? '' : 'none';
+    const tag = $id('tagLine');
+    if (tag) tag.textContent = snow
+      ? '电影级写实开放雪山 · 高清材质 · 物理碰撞 · 单板 / 双板 / 雪橇 / 滑板 / 雪地摩托 / 雪圈 · 4K 240Hz'
+      : (G.sport === 'climb' ? '绝壁攀岩 · 110 米岩壁 · 体力与锚点 · 抓跳冲刺' : '翼装峡谷 · 高空俯冲 · 14 个穿环 · 追尾视角');
+  },
+
   refreshPause() {
     const pmr = $id('pMapRow'); if (pmr) pmr.querySelectorAll('.pBtn').forEach(b => b.classList.toggle('on', b.dataset.map === G.map));
     $id('pRideRow').querySelectorAll('.pBtn').forEach(b => b.classList.toggle('on', b.dataset.ride === G.ride));

@@ -16,10 +16,10 @@ const HASH_CELL = 16;
 const hkey = (x, z) => ((Math.floor(x / HASH_CELL) + 512) * 1024 + (Math.floor(z / HASH_CELL) + 512));
 
 const TOD = [
-  { name: '清晨', sun: [0.62, 0.30, -0.55], sunCol: [1.00, 0.78, 0.56], top: [0.10, 0.28, 0.64], bot: [1.00, 0.72, 0.52], fog: [0.80, 0.72, 0.72], fogD: 0.00022, hemiSky: [0.58, 0.68, 0.92], hemiGnd: [0.52, 0.45, 0.48], hemiI: 0.34, dirI: 0.86, stars: 0.10, glow: 1.0, expo: 0.92, bloom: 0.28, tint: [1.03, 0.99, 0.95] },
+  { name: '清晨', sun: [0.62, 0.30, -0.55], sunCol: [1.00, 0.78, 0.56], top: [0.10, 0.28, 0.64], bot: [1.00, 0.72, 0.52], fog: [0.80, 0.72, 0.72], fogD: 0.000132, hemiSky: [0.58, 0.68, 0.92], hemiGnd: [0.52, 0.45, 0.48], hemiI: 0.34, dirI: 0.86, stars: 0.10, glow: 1.0, expo: 0.92, bloom: 0.28, tint: [1.03, 0.99, 0.95] },
   { name: '正午', sun: [0.35, 0.82, -0.42], sunCol: [1.00, 0.96, 0.88], top: [0.05, 0.27, 0.80], bot: [0.62, 0.82, 1.00], fog: [0.72, 0.85, 1.00], fogD: 0.00017, hemiSky: [0.66, 0.82, 1.00], hemiGnd: [0.62, 0.70, 0.84], hemiI: 0.27, dirI: 0.72, stars: 0.0, glow: 0.5, expo: 0.83, bloom: 0.18, tint: [1.00, 1.00, 1.03] },
-  { name: '黄金时刻', sun: [-0.64, 0.17, -0.50], sunCol: [1.00, 0.56, 0.34], top: [0.07, 0.12, 0.38], bot: [1.00, 0.52, 0.32], fog: [0.62, 0.46, 0.52], fogD: 0.00024, hemiSky: [0.46, 0.42, 0.68], hemiGnd: [0.40, 0.34, 0.46], hemiI: 0.37, dirI: 0.88, stars: 0.22, glow: 1.3, expo: 0.93, bloom: 0.36, tint: [1.05, 0.97, 0.94] },
-  { name: '极光夜', sun: [0.25, 0.55, -0.55], sunCol: [0.56, 0.72, 1.00], top: [0.005, 0.012, 0.05], bot: [0.03, 0.07, 0.16], fog: [0.035, 0.06, 0.13], fogD: 0.00028, hemiSky: [0.22, 0.34, 0.60], hemiGnd: [0.10, 0.14, 0.26], hemiI: 0.30, dirI: 0.50, stars: 1.0, glow: 1.5, expo: 1.04, bloom: 0.46, tint: [0.96, 0.99, 1.06] },
+  { name: '黄金时刻', sun: [-0.64, 0.17, -0.50], sunCol: [1.00, 0.56, 0.34], top: [0.07, 0.12, 0.38], bot: [1.00, 0.52, 0.32], fog: [0.62, 0.46, 0.52], fogD: 0.000185, hemiSky: [0.46, 0.42, 0.68], hemiGnd: [0.40, 0.34, 0.46], hemiI: 0.37, dirI: 0.88, stars: 0.22, glow: 1.3, expo: 0.93, bloom: 0.36, tint: [1.05, 0.97, 0.94] },
+  { name: '极光夜', sun: [0.25, 0.55, -0.55], sunCol: [0.56, 0.72, 1.00], top: [0.005, 0.012, 0.05], bot: [0.03, 0.07, 0.16], fog: [0.035, 0.06, 0.13], fogD: 0.000215, hemiSky: [0.22, 0.34, 0.60], hemiGnd: [0.10, 0.14, 0.26], hemiI: 0.30, dirI: 0.50, stars: 1.0, glow: 1.5, expo: 1.04, bloom: 0.46, tint: [0.96, 0.99, 1.06] },
 ];
 
 /* ---------------- 小工具：合并几何体（带顶点色） ---------------- */
@@ -262,7 +262,7 @@ function buildSky(scene) {
         /* 太阳 / 月亮圆盘 + 多层光晕 */
         float disc = smoothstep(0.99935, 0.99975, s);
         col += uSunCol * (disc * mix(3.2, 1.6, uStars) + pow(s, 90.0) * 0.55 * uGlow + pow(s, 14.0) * 0.28 * uGlow + pow(s, 3.0) * 0.12 * uGlow);
-        col += uBot * 0.22 * exp(-abs(h) * 14.0) * (0.6 + 0.4 * day);
+        col += uBot * 0.10 * exp(-abs(h) * 26.0) * (0.6 + 0.4 * day);
         /* 星星 */
         if (uStars > 0.01 && h > 0.0) {
           vec3 q = floor(d * 340.0);
@@ -273,12 +273,15 @@ function buildSky(scene) {
         }
         /* 云层：平面投影 fbm，随时间缓慢飘动 */
         if (h > 0.015) {
-          vec2 cp = d.xz / (h + 0.30);
+          /* 云层：平面投影。近地平线时 cp 会被拉爆成一条亮带，这里钳住分母并让云在低角度快速淡出 */
+          float hh = max(h, 0.055);
+          vec2 cp = d.xz / (hh + 0.85);
           float t = uTime * 0.006;
           float c1 = fbm2(cp * 0.85 + vec2(t, t * 0.35));
           float c2 = fbm2(cp * 2.3 - vec2(t * 1.6, 0.0));
-          float cover = smoothstep(0.40, 0.68, c1 * 0.75 + c2 * 0.25);
-          float fade = smoothstep(0.008, 0.10, h);
+          float c3 = fbm2(cp * 5.7 + vec2(-t * 2.2, t));
+          float cover = smoothstep(0.42, 0.70, c1 * 0.62 + c2 * 0.24 + c3 * 0.14);
+          float fade = smoothstep(0.035, 0.30, h) * (1.0 - smoothstep(0.55, 0.98, h) * 0.55);
           vec3 cLit = mix(vec3(0.84, 0.88, 0.94), vec3(1.06, 1.03, 1.0), smoothstep(0.30, 0.80, c1));
           cLit = mix(cLit, uSunCol * 1.08, pow(s, 5.0) * 0.55);
           vec3 cNight = vec3(0.05, 0.07, 0.12) + uSunCol * 0.04;
@@ -1262,21 +1265,23 @@ function collideStatic(x, z) {
 /* ---------------- 远山天际线 ---------------- */
 function buildFarRange(scene) {
   // 环形程序化雪山：内缘紧贴主地形外沿(r=1150)，外缘 r=5200；顶点存反照率+岩面权重，实时光照+大气透视在片元里算
-  const NA = 220, NR = 18;
-  const R0 = 1150, R1 = 5200;
-  const n2 = (x, z) => fbm(x, z, 4);
+  // 细分大幅提高：低角向分辨率会把远山画成一排竖直白条（旧版就是这个毛病）
+  const NA = (W.lite ? 384 : 640), NR = (W.lite ? 20 : 28);
+  const R0 = 1150, R1 = 5600;
+  const n2 = (x, z) => fbm(x, z, 5);
   function ridge(x, z) {
     const a = 1 - Math.abs(2 * n2(x * 0.0011 + 3.7, z * 0.0011 - 8.2) - 1);
-    const b2 = 1 - Math.abs(2 * n2(x * 0.0031 - 11.4, z * 0.0031 + 4.9) - 1);
+    const b2 = 1 - Math.abs(2 * n2(x * 0.0034 - 11.4, z * 0.0034 + 4.9) - 1);
     const c2 = n2(x * 0.00052 + 31.0, z * 0.00052 + 17.0);
-    return a * 0.62 + b2 * 0.20 * (0.4 + 0.6 * a) + c2 * 0.26;
+    const d2 = 1 - Math.abs(2 * n2(x * 0.0052 + 5.1, z * 0.0052 - 2.7) - 1);   // 中高频：山脊齿状细节（压低幅度，否则法线逐列跳变成竖条纹）
+    return a * 0.58 + b2 * 0.18 * (0.4 + 0.6 * a) + c2 * 0.23 + d2 * 0.055 * a;
   }
   function farH(x, z, r) {
     const t = (r - R0) / (R1 - R0);
-    // 前段快速抬升成山麓，中段到达雪峰带，最外圈回落
-    const env = Math.pow(Math.sin(Math.PI * clamp(0.06 + t * 1.06, 0, 1)), 0.62);
-    const foot = smoothstep(0.0, 0.16, t) * 120;
-    return (foot + (140 + 1150 * ridge(x, z)) * env) - 26;
+    // 更长的山麓过渡（0→0.32），避免远山在雪场边上突然立成一面墙
+    const env = Math.pow(Math.sin(Math.PI * clamp(0.04 + t * 1.04, 0, 1)), 0.66);
+    const foot = smoothstep(0.0, 0.34, t) * 130;
+    return (foot + (150 + 1120 * ridge(x, z)) * env) - 30;
   }
   const vcount = (NA + 1) * (NR + 1);
   const pos = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3), rockA = new Float32Array(vcount);
@@ -1318,7 +1323,7 @@ function buildFarRange(scene) {
       const slope = Math.sqrt(gx * gx + gz * gz);
       const hh = H[i];
       // 岩带：陡坡 + 高海拔条带 + 噪声 → 雪与裸岩交错，形成写实雪峰纹理
-      const rockF = smoothstep(0.42, 0.95, slope * (0.85 + 0.3 * fbm(pos[i * 3] * 0.004, pos[i * 3 + 2] * 0.004, 2)));
+      const rockF = smoothstep(0.52, 1.15, slope * (0.85 + 0.3 * fbm(pos[i * 3] * 0.004, pos[i * 3 + 2] * 0.004, 2)));
       const alpine = smoothstep(620, 1150, hh) * (0.45 + 0.55 * fbm(pos[i * 3] * 0.008 + 7, pos[i * 3 + 2] * 0.008, 3));
       const bands = Math.max(0, Math.sin(hh * 0.045 + fbm(pos[i * 3] * 0.01, pos[i * 3 + 2] * 0.01, 2) * 6.0) - 0.25) * 0.55;
       const rock = clamp(rockF + alpine * 0.55 + bands * 0.42 * smoothstep(160, 520, hh), 0, 0.94);
@@ -1375,15 +1380,21 @@ function buildFarRange(scene) {
         float diff = clamp((ndl + 0.30) / 1.30, 0.0, 1.0);
         vec3 alb = mix(vec3(0.96, 0.975, 1.0), vec3(0.25, 0.27, 0.345), rock);
         alb *= 0.94 + 0.05 * n1 + 0.04 * (n2 - 0.5);
+        // 中频细节法线扰动：破掉低网格带来的整列明暗条纹
+        float dn = sin(vW.x * 0.021 + vW.z * 0.013) * 0.5 + sin(vW.z * 0.017 - vW.x * 0.009 + vW.y * 0.011) * 0.5;
+        diff = clamp(diff + dn * 0.045 * (1.0 - 0.5 * rock), 0.0, 1.0);
         vec3 amb = mix(uFogCol * 0.55, uSkyTop * 0.50 + uSkyBot * 0.78, 0.5 + 0.5 * N.y);
         vec3 col = alb * (amb * 0.62 + uSunCol * diff * mix(1.0, 0.86, rock));
         // 背光雪面通透冷光
         col += vec3(0.09, 0.14, 0.26) * (1.0 - diff) * (1.0 - rock) * 0.40;
         // 大气透视：越远越融入地平线雾色
         float dist = length(cameraPosition - vW);
-        float haze = 1.0 - exp(-dist * 0.00020);
-        vec3 hz = mix(uFogCol, uSkyBot, 0.50) * vec3(0.96, 0.98, 1.0);
-        col = mix(col, hz, clamp(haze * 0.44, 0.0, 0.66));
+        float haze = 1.0 - exp(-dist * 0.00017);
+        // 高度分层：山脚/谷地更浓（空气沉积），峰顶更透，形成上下渐变而不是一条白带
+        float lowBand = 1.0 - smoothstep(-40.0, 520.0, vW.y);
+        haze *= 0.26 + 0.74 * lowBand;
+        vec3 hz = mix(uFogCol, uSkyBot, 0.42) * vec3(0.96, 0.98, 1.0);
+        col = mix(col, hz, clamp(haze * 0.52, 0.0, 0.70));
         // 朝阳方向散射亮边
         float sunSide = pow(max(dot(-V, L), 0.0), 4.0);
         col += uSunCol * sunSide * 0.14 * (1.0 - rock * 0.5);
@@ -1411,7 +1422,7 @@ function initWorld(canvas) {
   renderer.toneMapping = THREE.NoToneMapping;
   W.renderer = renderer;
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xccd9ee, 0.0003);
+  scene.fog = new THREE.FogExp2(0xccd9ee, 0.00019);
   W.scene = scene;
   const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.22, 9000);
   camera.position.set(0, 700, 0);

@@ -203,6 +203,7 @@ function chooseMap(id) {
     try { HUD.refreshPause(); } catch (e) { }
     try { HUD.buildOptRow(); } catch (e) { }
   }
+  if (HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
   document.querySelectorAll('#mapRow .mapBtn').forEach(b => b.classList.toggle('on', b.dataset.map === G.map));
   document.querySelectorAll('#pMapRow .pBtn').forEach(b => b.classList.toggle('on', b.dataset.map === G.map));
   if (!G.started) {
