@@ -186,16 +186,17 @@ function updateTitleScene(dt) {
   G.time += dt;
   CAM.orbit += dt * 0.16;
   // 机位：在骑手侧后方 3/4 处缓慢摇移；骑手略微压低重心，雪山在身后展开
+  const pgTitle = G.sport === 'paraglide';
   const a = P.yaw + Math.PI + 0.60 + Math.sin(CAM.orbit * 0.55) * 0.42;
-  const r = 7.1 + Math.sin(CAM.orbit * 0.4) * 0.9;
+  const r = (pgTitle ? 11.0 : 7.1) + Math.sin(CAM.orbit * 0.4) * 0.9;
   let cx = P.x + Math.sin(a) * r, cz = P.z + Math.cos(a) * r;
-  let cy = P.y + 2.15 + Math.sin(CAM.orbit * 0.8) * 0.22;
+  let cy = P.y + (pgTitle ? 3.4 : 2.15) + Math.sin(CAM.orbit * 0.8) * 0.22;
   const th = terrainH(cx, cz) + 1.15;
   if (cy < th) cy = th;
   CAM.pos.set(cx, cy, cz);
   // 取景偏右：让骑手落在画面左侧三分之一，右侧留给选单
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
-  CAM.look.set(P.x + fx * 5.2 - fz * 4.3, P.y + 2.15 + Math.sin(CAM.orbit * 0.6) * 0.06, P.z + fz * 5.2 + fx * 4.3);
+  CAM.look.set(P.x + fx * 5.2 - fz * 4.3, P.y + (pgTitle ? 2.7 : 2.15) + Math.sin(CAM.orbit * 0.6) * 0.06, P.z + fz * 5.2 + fx * 4.3);
   CAM.fov = 52;
   CAM.shake = 0;
   if (!W.fill) { W.fill = new THREE.DirectionalLight(0xfff2e0, 0.0); W.scene.add(W.fill); }
@@ -204,10 +205,14 @@ function updateTitleScene(dt) {
   W.fill.target.position.set(P.x, P.y + 1, P.z); W.fill.target.updateMatrixWorld();
   if (P.model) {
     P.model.root.visible = true;
-    P.model.root.position.set(P.x, P.y, P.z);
-    P.model.root.rotation.y = P.yaw;
-    P.model.lean.rotation.set(0, 0, Math.sin(G.time * 0.8) * 0.025);
-    poseRider(P.model, dt, { ride: G.ride, steer: Math.sin(G.time * 0.5) * 0.15, tuckVis: 0.26, grab: false, charging: false, grounded: true, braking: false, air: false });
+    if (pgTitle && typeof syncParaglideModel === 'function') {
+      syncParaglideModel(dt, true);
+    } else {
+      P.model.root.position.set(P.x, P.y, P.z);
+      P.model.root.rotation.set(0, P.yaw, 0);
+      P.model.lean.rotation.set(0, 0, Math.sin(G.time * 0.8) * 0.025);
+      poseRider(P.model, dt, { ride: G.ride, steer: Math.sin(G.time * 0.5) * 0.15, tuckVis: 0.26, grab: false, charging: false, grounded: true, braking: false, air: false });
+    }
   }
 }
 

@@ -1,0 +1,28 @@
+import { chromium } from '/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.mjs';
+const ROOT='/home/user/Doubao/chats/38462061430585602/SnowRush';
+const b=await chromium.launch({ executablePath:'/usr/local/bin/chromium', headless:true, args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage'] });
+const ctx=await b.newContext({ viewport:{width:900,height:420},deviceScaleFactor:2,isMobile:true,hasTouch:true });
+const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(String(e).slice(0,200)));
+await pg.goto('file://'+ROOT+'/dist/index.html',{waitUntil:'load',timeout:120000});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(300);
+await pg.evaluate(()=>localStorage.setItem('snowrush_qual_v1','2k')); await pg.reload({waitUntil:'load'});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(600);
+await pg.evaluate(()=>chooseMap('paraglide'));
+await pg.tap('#btnStart'); await pg.waitForTimeout(400);
+const r=await pg.evaluate(()=>{
+  G.paused=true; placeForSport(); applySportVisual();
+  P.pgPhase='fly'; P.pgFlyT=2; const th=W.pg.thermals[1];
+  P.x=th.x-16; P.z=th.z-26; P.y=terrainH(th.x,th.z)+150; P.yaw=0.72; P.pgSpeed=11.4; P.pgSeat=1;
+  TOUCH.steerAnalog=0.55;
+  for(let i=0;i<150;i++) updateParaglide(1/60);
+  TOUCH.steerAnalog=0;
+  for(let i=0;i<50;i++) updateSportCamera(1/30);
+  CAM.lookYaw=0.55; CAM.lookPitch=0.10; for(let i=0;i<60;i++) updateSportCamera(1/30);
+  HUD._slowT=0; HUD.update(0.016);
+  return {x:+P.x.toFixed(0),y:+P.y.toFixed(0),z:+P.z.toFixed(0),climb:+(P.pgClimb||0).toFixed(2),alt:document.getElementById('altTxt').textContent};
+});
+console.log(JSON.stringify(r));
+await pg.waitForTimeout(2500); await pg.evaluate(()=>{ HUD._slowT=0; HUD.update(0.016); }); await pg.waitForTimeout(1000);
+await pg.screenshot({path:ROOT+'/shots/v19_pg_thermal.png'});
+console.log('ERRS', errs.join(' | '));
+await b.close();

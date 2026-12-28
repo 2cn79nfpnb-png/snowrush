@@ -7,7 +7,8 @@
 const SPORTS = [
   { id: 'snow', sport: 'snow', icon: '🏔', name: '雪山滑雪场', desc: '6 种雪具 · 开放雪山' },
   { id: 'climb', sport: 'climb', icon: '🧗', name: '绝壁攀岩', desc: '110 米岩壁 · 体力与锚点' },
-  { id: 'wingsuit', sport: 'wingsuit', icon: '🪂', name: '翼装峡谷', desc: '高空俯冲 · 穿环飞行' },
+  { id: 'wingsuit', sport: 'wingsuit', icon: '🪽', name: '翼装峡谷', desc: '高空俯冲 · 穿环飞行' },
+  { id: 'paraglide', sport: 'paraglide', icon: '🪂', name: '滑翔伞', desc: '热气流盘升 · 伞翼与吊带' },
 ];
 
 const _CLIMB = { cx: 200, cz: 1215, w: 46, h: 110, d: 20 };
@@ -157,6 +158,248 @@ function buildWingZone(scene) {
   W.wsRings = rings;
 }
 
+/* ---------------- 建图：滑翔伞起飞场（热气流光柱 + 穿环 + 落地靶圈） ---------------- */
+const _PG = { x: 260, z: -330, yaw: 0, landX: 250, landZ: 610, landR: 30 };
+// 热气流柱摆在穿环航线两侧（离航线 15 m 以上，直飞不会被意外抬升；想爬升就主动拐进去盘旋）
+const _PG_TH = [
+  { x: 352, z: -150, r: 42, lift: 4.4, top: 614 },
+  { x: 208, z: 52, r: 46, lift: 5.2, top: 590 },
+  { x: 284, z: 300, r: 48, lift: 5.4, top: 554 },
+];
+
+function buildParaglideZone(scene) {
+  const g = new THREE.Group();
+  const baseY = terrainH(_PG.x, _PG.z);
+  const deckY = baseY + 0.62;
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.85 });
+  const woodMat2 = new THREE.MeshStandardMaterial({ color: 0x6f5338, roughness: 0.88 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf6faff, roughness: 0.86 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8aa0b8, roughness: 0.4, metalness: 0.78 });
+  const orangeM = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.7, side: THREE.DoubleSide });
+  const whiteM = new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.7, side: THREE.DoubleSide });
+
+  // 起飞木平台（4 立柱 + 前伸下坡跑道）
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.65, 10.5), woodMat);
+  deck.position.set(_PG.x, deckY - 0.325, _PG.z); deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
+  const snowTop = new THREE.Mesh(new THREE.BoxGeometry(10.7, 0.10, 10.7), snowMat);
+  snowTop.position.set(_PG.x, deckY + 0.05, _PG.z); snowTop.receiveShadow = true; g.add(snowTop);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 3.4, 0.34), woodMat2);
+    leg.position.set(_PG.x + sx * 4.7, deckY - 2.0, _PG.z + sz * 4.7); g.add(leg);
+  }
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.22, 8.4), woodMat);
+  ramp.position.set(_PG.x, deckY - 0.48, _PG.z + 9.3); ramp.rotation.x = 0.15; ramp.castShadow = true; g.add(ramp);
+  // 风向袋（橙白两段锥筒）
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 9, 6), steel);
+  pole.position.set(_PG.x + 4.8, deckY + 4.5, _PG.z - 4.6); g.add(pole);
+  const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.40, 1.0, 12, 1, true), orangeM);
+  c1.rotation.x = Math.PI / 2; c1.position.set(_PG.x + 4.8, deckY + 8.2, _PG.z - 4.6 + 0.62); g.add(c1);
+  const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.95, 12, 1, true), whiteM);
+  c2.rotation.x = Math.PI / 2; c2.position.set(_PG.x + 4.8, deckY + 8.2, _PG.z - 4.6 + 1.60); g.add(c2);
+  // 营地帐篷
+  const tx = _PG.x - 13.0, tz = _PG.z - 6.0, ty = terrainH(tx, tz);
+  const tent = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.4, 3.8), whiteM);
+  tent.position.set(tx, ty + 1.2, tz); tent.castShadow = true; g.add(tent);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.0, 2.0, 4), orangeM);
+  roof.position.set(tx, ty + 3.4, tz); roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+  // 平台两侧旗杆
+  for (const sgn of [-1, 1]) {
+    const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 4.2, 6), steel);
+    fp.position.set(_PG.x + sgn * 4.2, deckY + 2.6, _PG.z + 5.3); g.add(fp);
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.7, 0.06), orangeM);
+    fl.position.set(_PG.x + sgn * 4.2 + 0.72, deckY + 4.3, _PG.z + 5.3); g.add(fl);
+  }
+
+  // 落地靶圈：贴合地形的双圈栅格（外圈橙 / 内圈白）+ 靶心
+  const qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), upV = new THREE.Vector3(0, 1, 0), nV = new THREE.Vector3();
+  for (const [rr, hex] of [[_PG.landR, 0xff5a36], [16, 0xf4f7fb]]) {
+    const mat = new THREE.MeshBasicMaterial({ color: hex });
+    const n = Math.round(rr * 1.15), len = TAU * rr / n + 0.45;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const x = _PG.landX + Math.cos(a) * rr, z = _PG.landZ + Math.sin(a) * rr;
+      const gr = terrainGrad(x, z);
+      nV.set(-gr[0], 1, -gr[1]).normalize(); qTilt.setFromUnitVectors(upV, nV);
+      qYaw.setFromAxisAngle(upV, a + Math.PI / 2);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(len, 0.10, 1.25), mat);
+      b.position.set(x, terrainH(x, z) + 0.30, z);
+      b.quaternion.copy(qTilt).multiply(qYaw);
+      g.add(b);
+    }
+  }
+  {
+    const gr = terrainGrad(_PG.landX, _PG.landZ); nV.set(-gr[0], 1, -gr[1]).normalize();
+    const bull = new THREE.Mesh(new THREE.CircleGeometry(4.2, 20), new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide }));
+    bull.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nV);
+    bull.position.set(_PG.landX, terrainH(_PG.landX, _PG.landZ) + 0.35, _PG.landZ);
+    g.add(bull);
+  }
+
+  // 热气流：半透明光柱 + 上升雪粒（圆形软点贴图）
+  const dotCv = document.createElement('canvas'); dotCv.width = dotCv.height = 32;
+  { const dc = dotCv.getContext('2d'); const gr = dc.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(235,248,255,.75)'); gr.addColorStop(1, 'rgba(220,240,255,0)');
+    dc.fillStyle = gr; dc.fillRect(0, 0, 32, 32); }
+  const dotTex = new THREE.CanvasTexture(dotCv);
+  // 热气流光柱的竖向渐变（底亮顶淡）
+  const colCv = document.createElement('canvas'); colCv.width = 4; colCv.height = 128;
+  { const cc = colCv.getContext('2d'); const lg = cc.createLinearGradient(0, 0, 0, 128);
+    lg.addColorStop(0, 'rgba(90,190,255,0)'); lg.addColorStop(0.25, 'rgba(90,190,255,0.10)');
+    lg.addColorStop(0.78, 'rgba(110,205,255,0.30)'); lg.addColorStop(1, 'rgba(150,225,255,0.58)');
+    cc.clearRect(0, 0, 4, 128); cc.fillStyle = lg; cc.fillRect(0, 0, 4, 128); }
+  const colTex = new THREE.CanvasTexture(colCv);
+  const thermals = [];
+  for (const def of _PG_TH) {
+    const bot = terrainH(def.x, def.z) + 10;
+    const h = def.top - bot, NP = 96;
+    const posA = new Float32Array(NP * 3);
+    const angA = new Float32Array(NP), radA = new Float32Array(NP), yA = new Float32Array(NP), spdA = new Float32Array(NP);
+    const rng = mulberry32((def.x * 131 + def.z * 17 + 99) | 0);
+    for (let i = 0; i < NP; i++) { angA[i] = rng() * TAU; radA[i] = Math.sqrt(rng()) * def.r * 0.86; yA[i] = rng() * h; spdA[i] = 0.8 + rng() * 0.6; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(posA, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: dotTex, color: 0xf0fbff, size: 3.0, transparent: true, opacity: 0.9, depthWrite: false, sizeAttenuation: true }));
+    pts.frustumCulled = false; g.add(pts);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.95, def.r * 0.68, h, 26, 1, true),
+      new THREE.MeshBasicMaterial({ map: colTex, color: 0x6cc6ff, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    col.position.set(def.x, bot + h / 2, def.z); g.add(col);
+    // 柱脚光环：远处一眼就能找到热气流
+    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(def.r * 0.70, 0.62, 8, 44),
+      new THREE.MeshBasicMaterial({ color: 0xb4ecff, transparent: true, opacity: 0.6, depthWrite: false }));
+    baseRing.rotation.x = Math.PI / 2; baseRing.position.set(def.x, bot - 5.5, def.z); g.add(baseRing);
+    // 柱身三层青色光环：飞行高度上也能一眼认出热气流位置
+    for (const kf of [0.30, 0.55, 0.80]) {
+      const hr = new THREE.Mesh(new THREE.TorusGeometry(def.r * 0.58, 0.55, 8, 44),
+        new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0.5, depthWrite: false }));
+      hr.rotation.x = Math.PI / 2; hr.position.set(def.x, bot + h * kf, def.z); g.add(hr);
+    }
+    thermals.push({ x: def.x, z: def.z, r: def.r, lift: def.lift, top: def.top, bot, h, pts, posA, angA, radA, yA, spdA, NP });
+  }
+
+  // 穿环航线：沿中性滑翔下降线，78 m 一个，共 10 个
+  const rings = [];
+  const ringGeo = new THREE.TorusGeometry(5.5, 0.42, 10, 30);
+  for (let i = 0; i < 10; i++) {
+    const z = -252 + i * 78, x = _PG.x + Math.sin(i * 0.7) * 42, y = baseY - 8 - i * 12.2;
+    const px = i === 0 ? _PG.x : _PG.x + Math.sin((i - 1) * 0.7) * 42;
+    const pz = i === 0 ? _PG.z : -252 + (i - 1) * 78;
+    const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = Math.atan2(x - px, z - pz);
+    g.add(mesh);
+    rings.push({ x, y, z, mesh, got: false });
+  }
+
+  scene.add(g);
+  const pgm = buildParagliderMesh();
+  W.pg = { x: _PG.x, z: _PG.z, y: deckY, yaw: _PG.yaw, baseY, deckY, landX: _PG.landX, landZ: _PG.landZ, landR: _PG.landR, g, thermals, rings, wing: pgm.wing };
+}
+
+/* ---------------- 滑翔伞模型：冲压空气翼（22 气囊格）+ 伞绳 + 组带 + 座袋 ---------------- */
+function buildParagliderMesh() {
+  const HALF = 5.8, CH = 2.75, CELLN = 22, SUB = 4;
+  const NS = CELLN * SUB + 1;
+  const SEC = [0, 0.055, 0.14, 0.27, 0.43, 0.61, 0.79, 0.92, 1.0];
+  const M = SEC.length, PTS = 2 * M - 2;
+  const pos = new Float32Array(NS * PTS * 3), col = new Float32Array(NS * PTS * 3);
+  const PAL = [0xff5a36, 0xff8a3a, 0xffd23f, 0xf4f7fb, 0x3fa8ff, 0x2f6fe0];
+  const tmpC = new THREE.Color();
+  const arc = u => -1.30 * u * u, sweep = u => -0.95 * u * u, chord = u => CH * (1 - 0.34 * u * u);
+  const foil = (s, c) => {
+    const st = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(s, 0.72))), 0.86);
+    const yc = 0.075 * c * Math.sin(Math.PI * s), yt = 0.108 * c * st;
+    return [yc + yt, yc - yt];
+  };
+  const surf = (u, s, top) => {
+    const c = chord(u), f = foil(s, c);
+    return [u * HALF, arc(u) + (top ? f[0] : f[1]), (0.5 - s) * c + sweep(u)];
+  };
+  for (let k = 0; k < NS; k++) {
+    const u = (k / (NS - 1)) * 2 - 1, c = chord(u);
+    const cell = Math.min(CELLN - 1, Math.floor(k / SUB));
+    const isRib = (k % SUB) === 0;
+    tmpC.setHex(PAL[cell % PAL.length]);
+    let vi = 0;
+    const put = (s, top) => {
+      const f = foil(s, c);
+      const o = (k * PTS + vi) * 3;
+      pos[o] = u * HALF; pos[o + 1] = arc(u) + (top ? f[0] : f[1]); pos[o + 2] = (0.5 - s) * c + sweep(u);
+      let ff = top ? 1.0 : 0.70;
+      if (isRib) ff *= 0.30;          // 气囊隔肋（暗线）
+      if (s < 0.07) ff *= 0.38;        // 前缘进气口
+      col[o] = tmpC.r * ff; col[o + 1] = tmpC.g * ff; col[o + 2] = tmpC.b * ff;
+      vi++;
+    };
+    for (let j = 0; j < M; j++) put(SEC[j], true);
+    for (let j = M - 2; j >= 1; j--) put(SEC[j], false);
+  }
+  const idx = [];
+  for (let k = 0; k < NS - 1; k++) for (let j = 0; j < PTS; j++) {
+    const a = k * PTS + j, b = k * PTS + ((j + 1) % PTS), c2 = (k + 1) * PTS + ((j + 1) % PTS), d = (k + 1) * PTS + j;
+    idx.push(a, b, c2, a, c2, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const canopy = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.03, side: THREE.DoubleSide }));
+  canopy.castShadow = true;
+
+  const wing = new THREE.Group();
+  wing.add(canopy);
+
+  // 伞绳（细圆柱）+ 组带 + 刹车绳 + 座袋吊带
+  const lines = new THREE.Group(); wing.add(lines);
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0x232c3a });
+  const up = new THREE.Vector3(0, 1, 0), dv = new THREE.Vector3();
+  const strut = (ax, ay, az, bx, by, bz, r) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 5), lineMat);
+    dv.set(bx - ax, by - ay, bz - az);
+    const len = dv.length();
+    m.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+    m.quaternion.setFromUnitVectors(up, dv.normalize());
+    m.scale.y = len;
+    lines.add(m);
+  };
+  for (const sgn of [-1, 1]) {
+    const jx = sgn * 0.52, jy = -2.30, jz = 0.06;
+    for (const uu of [0.10, 0.34, 0.60, 0.82, 0.97]) {
+      const p = surf(sgn * uu, 0.42, false);
+      strut(p[0], p[1] - 0.03, p[2], jx, jy, jz, 0.021);
+    }
+    strut(jx, jy, jz, sgn * 0.31, -3.42, 0.26, 0.030);
+    strut(jx, jy, jz, sgn * 0.15, -3.44, 0.20, 0.030);
+    strut(jx, jy, jz, sgn * 0.20, -4.50, -0.02, 0.034);
+    const pb = surf(sgn * 0.28, 0.93, false);
+    strut(pb[0], pb[1] - 0.02, pb[2], sgn * 0.28, -3.38, 0.34, 0.020);
+  }
+
+  // 座袋（坐板 + 靠背 + 橙色储物包）
+  const seatMat = stdMat(0x1c2230, 0.82, 0.05), accM = stdMat(0xff9a3a, 0.5, 0.08);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 0.54), seatMat); seat.position.set(0, -4.56, 0.02); wing.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.10), seatMat); back.position.set(0, -4.30, -0.30); back.rotation.x = -0.14; wing.add(back);
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.30), accM); bag.position.set(0, -4.72, -0.34); wing.add(bag);
+  wing.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+  return { wing, canopy, lines };
+}
+
+/* ---------------- 热气流粒子 ---------------- */
+function updatePgThermals(dt) {
+  const pg = W.pg; if (!pg) return;
+  const t = G.time || 0;
+  for (const th of pg.thermals) {
+    for (let i = 0; i < th.NP; i++) {
+      th.yA[i] += dt * (th.lift * 0.75 + 2.2) * th.spdA[i];
+      if (th.yA[i] > th.h) th.yA[i] -= th.h;
+      const a = th.angA[i] + t * (0.14 + 0.20 * (1 - th.radA[i] / th.r)) + th.yA[i] * 0.008;
+      th.posA[i * 3] = th.x + Math.cos(a) * th.radA[i];
+      th.posA[i * 3 + 1] = th.bot + th.yA[i];
+      th.posA[i * 3 + 2] = th.z + Math.sin(a) * th.radA[i];
+    }
+    th.pts.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
 /* ---------------- 地图切换 ---------------- */
 function placeForSport() {
   if (G.sport === 'climb' && W.climb) {
@@ -178,10 +421,23 @@ function placeForSport() {
     if (window.resetTrack) resetTrack();
     return;
   }
+  if (G.sport === 'paraglide' && W.pg) {
+    const pg = W.pg;
+    P.x = pg.x; P.z = pg.z; P.y = pg.y; P.yaw = pg.yaw;
+    P.vx = P.vz = P.vy = 0; P.speed = 0; P.grounded = true; P.lift = null;
+    P.pgPhase = 'ground'; P.pgT = 0; P.pgSpeed = 0; P.pgRoll = 0; P.pgPitch = 0; P.pgClimb = 0; P.pgRing = 0; P.pgSeat = 0; P.pgLanded = false;
+    P.pgSpiralT = 0; P.pgSpiralOn = false; P.pgFlyT = 0;
+    P.boostT = 0; P.boostE = 1;
+    for (const r of pg.rings) { r.got = false; r.mesh.material.color.set(0xffd23f); }
+    if (window.resetTrack) resetTrack();
+    return;
+  }
   placePlayer(G.spawnAt);
 }
 
 function applySportVisual() {
+  // 滑翔伞伞翼挂在人物 root 下：换图/重建模型前先摘下来，避免残留在旧模型上
+  if (W.pg && W.pg.wing && W.pg.wing.parent) W.pg.wing.parent.remove(W.pg.wing);
   if (G.sport === 'snow') return;
   P.modelRide = null; rebuildRiderModel(true);
   if (!P.model) return;
@@ -190,6 +446,12 @@ function applySportVisual() {
   if (P.model.rig && P.model.rig.poles) { P.model.rig.poles.l.visible = false; P.model.rig.poles.r.visible = false; }
   P.model.stance.rotation.y = 0;
   P.model.stance.position.set(0, 0, 0);
+  if (G.sport === 'paraglide' && W.pg && W.pg.wing) {
+    P.model.root.add(W.pg.wing);
+    W.pg.wing.visible = true;
+    W.pg.wing.position.set(0, 5.53, 0);
+    W.pg.wing.traverse(o => { if (o.isMesh) { o.frustumCulled = false; } });
+  }
 }
 
 function chooseMap(id) {
@@ -404,10 +666,183 @@ function syncWingModel(dt, steer) {
   r.head.rotation.set(-0.55, 0, 0);
 }
 
+/* ---------------- 滑翔伞：助跑起飞 → 伞翼滑翔 / 热气流盘升 / 螺旋下降 → 着陆 ---------------- */
+function updateParaglide(dt) {
+  const pg = W.pg; if (!pg) return;
+  updatePgThermals(dt);
+  const steer = clamp((KEYS.left || TOUCH.left ? 1 : 0) - (KEYS.right || TOUCH.right ? 1 : 0) - (TOUCH.steerAnalog || 0), -1, 1);
+  P.jumpBufT = Math.max(0, (P.jumpBufT || 0) - dt);
+  const jmp = !!(KEYS.jump || TOUCH.jump || P.jumpBufT > 0);
+  const upIn = !!(KEYS.tuck || TOUCH.tuck || KEYS.boost || TOUCH.boost);        // 速度杆
+  const dnIn = !!(KEYS.brake || TOUCH.brake || TOUCH.grab);                      // 双刹
+  const ph = P.pgPhase || 'ground';
+
+  if (ph === 'ground' || ph === 'landed') {
+    if (ph === 'ground') { P.x = pg.x; P.z = pg.z; P.y = pg.y; P.yaw = pg.yaw; }
+    else { P.y = terrainH(P.x, P.z); }
+    P.speed = 0; P.vx = P.vz = P.vy = 0; P.pgSpeed = 0; P.pgClimb = 0; P.grounded = true;
+    P.pgRoll = damp(P.pgRoll || 0, 0, 5, dt);
+    P.pgPitch = damp(P.pgPitch || 0, 0, 5, dt);
+    if (jmp) {
+      P.jumpBufT = 0;
+      if (ph === 'landed') { placeForSport(); applySportVisual(); }
+      P.pgPhase = 'run'; P.pgT = 0; P.pgSpeed = 2.6;
+      if (window.sfxWhoosh) sfxWhoosh();
+      if (window.HUD) HUD.toast('🏃 助跑拉伞…', '#9be6ff');
+    }
+    syncParaglideModel(dt);
+    return;
+  }
+  if (ph === 'run') {
+    P.pgT = (P.pgT || 0) + dt;
+    const sp = Math.min(8.4, 2.6 + P.pgT * 10.0);
+    P.yaw = wrapA(P.yaw + steer * 0.22 * dt);
+    P.x += Math.sin(P.yaw) * sp * dt; P.z += Math.cos(P.yaw) * sp * dt;
+    const onDeck = (P.z < pg.z + 5.3 && Math.abs(P.x - pg.x) < 5.4);
+    const gy = onDeck ? pg.y : terrainH(P.x, P.z);
+    P.y = Math.max(gy, P.y - 6.5 * dt);
+    P.speed = sp; P.pgSpeed = sp; P.grounded = true;
+    P.vx = Math.sin(P.yaw) * sp; P.vz = Math.cos(P.yaw) * sp;
+    P.pgRoll = damp(P.pgRoll || 0, steer * 0.12, 5, dt);
+    if (P.pgT > 0.62) {
+      P.pgPhase = 'fly'; P.pgFlyT = 0;
+      P.pgSpeed = Math.max(9.4, sp); P.vy = 2.0;
+      P.y = Math.max(P.y + 0.5, terrainH(P.x, P.z) + 4.2); P.grounded = false;
+      if (window.HUD) HUD.toast('🪂 起飞成功！左右转向 · ↑速度杆 / ↓双刹 · 飞进光柱热气流可盘旋爬升', '#9be6ff');
+      if (window.sfxWhoosh) sfxWhoosh();
+    }
+    syncParaglideModel(dt);
+    return;
+  }
+
+  /* ———— 飞行中 ———— */
+  P.pgT = (P.pgT || 0) + dt;
+  P.pgFlyT = (P.pgFlyT || 0) + dt;
+  const trim = 11.4;
+  let tgt = trim;
+  if (upIn) tgt = 15.8; else if (dnIn) tgt = 7.2;
+  P.pgSpeed = damp(P.pgSpeed, tgt, 1.15, dt);
+  const sp = P.pgSpeed;
+  // 螺旋下降：双刹 + 同侧压杆 持续 0.45 秒才触发（避免刹车转向时误入）
+  const wantSpiral = dnIn && Math.abs(steer) > 0.65;
+  P.pgSpiralT = wantSpiral ? Math.min(1.5, (P.pgSpiralT || 0) + dt) : Math.max(0, (P.pgSpiralT || 0) - dt * 2.6);
+  const spiral = P.pgSpiralT > 0.45;
+  if (spiral && !P.pgSpiralOn) { P.pgSpiralOn = true; if (window.HUD) HUD.toast('🌀 螺旋下降！松开转向或双刹即可改出', '#ffb35e'); }
+  else if (!spiral && P.pgSpiralOn) { P.pgSpiralOn = false; }
+  const turnRate = 0.46 + (dnIn ? 0.30 : 0) + (spiral ? 0.75 : 0);
+  P.yaw = wrapA(P.yaw + steer * turnRate * dt);
+  // 下沉率：配平 1.75 m/s（滑翔比 ~6.5:1）；速度杆 2.85；双刹 1.03；螺旋 +11
+  let sink = 0.55 + sp * sp * 0.0092 + Math.abs(steer) * 0.35;
+  if (spiral) sink += 11.2;
+  // 热气流增力：柱心最强、边缘衰减、封顶淡出
+  let lift = 0;
+  for (const th of pg.thermals) {
+    const d = Math.hypot(P.x - th.x, P.z - th.z);
+    if (d < th.r * 1.06) {
+      const core = smoothstep(th.r * 1.02, th.r * 0.20, d);
+      const hf = 1 - smoothstep(th.top - 28, th.top + 4, P.y);
+      const l = th.lift * core * Math.max(0, hf);
+      if (l > lift) lift = l;
+    }
+  }
+  P.pgClimb = lift;
+  P.vy = lift - sink;
+  P.x += Math.sin(P.yaw) * sp * dt;
+  P.z += Math.cos(P.yaw) * sp * dt;
+  P.y += P.vy * dt;
+  P.vx = Math.sin(P.yaw) * sp; P.vz = Math.cos(P.yaw) * sp;
+  P.speed = sp; P.grounded = false;
+  const lim = WORLD - 90;
+  if (Math.abs(P.x) > lim || Math.abs(P.z) > lim) { P.x = clamp(P.x, -lim, lim); P.z = clamp(P.z, -lim, lim); P.yaw = wrapA(P.yaw + 1.0 * dt); }
+  const ceil = pg.baseY + 240;
+  if (P.y > ceil) { P.y = ceil; if (P.vy > 0) P.vy = 0; }
+  const pitchT = clamp(Math.atan2(-P.vy, Math.max(2.5, sp)), -0.42, 0.62);
+  P.pgPitch = damp(P.pgPitch || 0, spiral ? 0.5 : pitchT, 4.5, dt);
+  P.pgRoll = damp(P.pgRoll || 0, steer * (spiral ? 0.85 : 0.42 + (dnIn ? 0.15 : 0)), 4.5, dt);
+  // 穿环
+  for (const r of pg.rings) {
+    if (r.got) continue;
+    if (Math.hypot(P.x - r.x, P.z - r.z) < 7.6 && Math.abs((P.y + 2.0) - r.y) < 8.0) {
+      r.got = true; r.mesh.material.color.set(0x8a9bb0);
+      P.pgRing = (P.pgRing || 0) + 1; G.score += 200;
+      if (window.sfxDing) sfxDing(740 + P.pgRing * 30, 0.28);
+      if (P.pgRing >= pg.rings.length) {
+        G.score += 800;
+        if (window.HUD) HUD.toast(`🏆 全部 ${pg.rings.length} 环穿过！+1000`, '#ffd23f');
+        if (window.sfxDing) sfxDing(990, 0.4);
+      } else if (window.HUD) HUD.toast(`🪂 穿环 ${P.pgRing}/${pg.rings.length} +200`, '#ffd23f');
+    }
+  }
+  // 着陆：下降率 < 3.6 m/s 且速度 < 13.6 m/s 为安全
+  const gy2 = terrainH(P.x, P.z);
+  if (P.pgFlyT > 0.5 && P.y <= gy2 + 1.15) {
+    if (-P.vy < 3.6 && sp < 13.6) {
+      P.pgPhase = 'landed'; P.pgLanded = true;
+      P.y = gy2; P.vy = 0; P.pgSpeed = 0; P.speed = 0; P.vx = P.vz = 0; P.pgClimb = 0; P.grounded = true;
+      G.score += 600;
+      const dl = Math.hypot(P.x - pg.landX, P.z - pg.landZ);
+      if (dl < pg.landR) {
+        G.score += 1500;
+        if (window.HUD) HUD.toast(`🎯 正中靶圈！+2100 · 穿环 ${P.pgRing || 0}/${pg.rings.length} · 用时 ${(P.pgT || 0).toFixed(0)} 秒 · 空格再飞`, '#7dffb0');
+        if (window.sfxDing) sfxDing(990, 0.4);
+      } else if (window.HUD) HUD.toast(`🪂 安全着陆！+600 · 穿环 ${P.pgRing || 0}/${pg.rings.length} · 空格再飞一次`, '#7dffb0');
+      if (window.sfxThump) sfxThump(0.45);
+    } else {
+      if (window.HUD) HUD.toast('💥 落地太重（螺旋没改出 / 速度太快）！回到起飞台', '#ff8f6b');
+      if (window.sfxThump) sfxThump(1);
+      placeForSport(); applySportVisual();
+      return;
+    }
+  }
+  syncParaglideModel(dt);
+}
+
+function syncParaglideModel(dt, titleMode) {
+  const m = P.model; const pg = W.pg; if (!m) return;
+  const ph = titleMode ? 'ground' : (P.pgPhase || 'ground');
+  const flying = ph === 'fly';
+  const t = G.time || 0;
+  P.pgSeat = damp(P.pgSeat || 0, flying ? 1 : 0, 7, dt || 0.016);
+  const seat = P.pgSeat;
+  m.root.position.set(P.x, P.y, P.z);
+  m.root.rotation.order = 'YXZ';
+  if (flying) m.root.rotation.set((P.pgPitch || 0) * 0.62, P.yaw, (P.pgRoll || 0) * 0.85);
+  else m.root.rotation.set(0, P.yaw, 0);
+  m.lean.rotation.set(0, 0, 0);
+  m.body.rotation.set(0, 0, 0); m.body.position.set(0, 0, 0);
+  m.stance.rotation.set(0, 0, 0);
+  m.stance.position.set(0, -0.98 * seat, 0.04 + 0.02 * seat);
+  if (pg && pg.wing) {
+    pg.wing.position.set(0, 4.55 + 0.98 * (1 - seat) + Math.sin(t * 2.0) * 0.05 * seat, 0);
+    pg.wing.rotation.set(flying ? -(P.pgPitch || 0) * 0.14 + Math.sin(t * 1.7) * 0.012 : 0, 0,
+      flying ? -(P.pgRoll || 0) * 0.28 : Math.sin(t * 1.1) * 0.025);
+    if (pg.wing.children[0]) pg.wing.children[0].rotation.x = flying ? Math.sin(t * 2.3) * 0.012 : 0;
+  }
+  const r = m.rig; if (!r) return;
+  const steer = flying ? clamp((P.pgRoll || 0) / 0.45, -1, 1) : 0;
+  const legPh = ph === 'run' ? Math.sin((P.pgT || 0) * 15) * 0.7 : 0;
+  const sw = Math.sin(t * 1.9 + 0.6) * 0.05 * seat;
+  const hipL = lerp(0.03, -1.22, seat) + legPh, hipR = lerp(0.03, -1.22, seat) - legPh;
+  const kneeL = lerp(0.10, 0.94, seat) + Math.max(0, legPh) * 0.6 + Math.sin(t * 1.7 + 0.5) * 0.05 * seat;
+  const kneeR = lerp(0.10, 0.94, seat) + Math.max(0, -legPh) * 0.6 - Math.sin(t * 1.7 + 0.5) * 0.05 * seat;
+  r.legL.hip.rotation.set(hipL + sw * 0.4, 0, 0.10 + 0.03 * seat);
+  r.legR.hip.rotation.set(hipR + sw * 0.4, 0, -0.10 - 0.03 * seat);
+  r.legL.knee.rotation.set(kneeL, 0, 0); r.legR.knee.rotation.set(kneeR, 0, 0);
+  r.pelvis.rotation.set(lerp(0.0, -0.16, seat), 0, sw * 0.25);
+  r.torso.rotation.set(lerp(0.04 + (ph === 'run' ? 0.16 : 0), -0.05, seat), steer * 0.05, 0);
+  r.head.rotation.set(lerp(-0.10, 0.14, seat), steer * 0.18, -steer * 0.06);
+  // 双手举高抓组带；转向时低位那只手往下拉刹车
+  const pullL = Math.max(0, steer) * 0.34, pullR = Math.max(0, -steer) * 0.34;
+  r.armL.sh.rotation.set(lerp(-2.46, -2.50, seat) + pullL, 0, -0.24 - 0.04 * seat);
+  r.armR.sh.rotation.set(lerp(-2.46, -2.50, seat) + pullR, 0, 0.24 + 0.04 * seat);
+  r.armL.el.rotation.set(-0.26 - pullL * 0.5, 0, 0); r.armR.el.rotation.set(-0.26 - pullR * 0.5, 0, 0);
+}
+
 /* ---------------- 统一运动更新 / 相机 ---------------- */
 function updateSport(dt) {
   if (G.sport === 'climb') updateClimb(dt);
   else if (G.sport === 'wingsuit') updateWingsuit(dt);
+  else if (G.sport === 'paraglide') updateParaglide(dt);
   else updatePlayer(dt);
 }
 
@@ -422,15 +857,34 @@ function updateSportCamera(dt) {
     CAM.look.z = damp(CAM.look.z, c.frontZ, 7, dt);
     CAM.fov = damp(CAM.fov, 62, 4, dt);
   } else if (G.sport === 'wingsuit') {
-    const dx = Math.sin(P.yaw), dz = Math.cos(P.yaw);
+    if (CAM.lookHold > 0) CAM.lookHold -= dt; else { CAM.lookYaw = damp(CAM.lookYaw, 0, 2.0, dt); CAM.lookPitch = damp(CAM.lookPitch, 0, 2.0, dt); }
+    CAM.lookYaw = clamp(CAM.lookYaw, -3.0, 3.0); CAM.lookPitch = clamp(CAM.lookPitch, -0.38, 0.92);
+    const dx = Math.sin(P.yaw + CAM.lookYaw), dz = Math.cos(P.yaw + CAM.lookYaw);
     const sp = P.speed || 0;
     const dist = 8.4 + sp * 0.055;
     const tx = P.x - dx * dist, tz = P.z - dz * dist;
-    const ty = Math.max(P.y + 2.7 - (P.wsFly ? P.vy * 0.16 : -2.0), terrainH(tx, tz) + 2.0);
+    const ty = Math.max(P.y + 2.7 - (P.wsFly ? P.vy * 0.16 : -2.0) + Math.sin(CAM.lookPitch) * 8.0, terrainH(tx, tz) + 2.0);
     CAM.pos.x = damp(CAM.pos.x, tx, 5.5, dt); CAM.pos.y = damp(CAM.pos.y, ty, 5.5, dt); CAM.pos.z = damp(CAM.pos.z, tz, 5.5, dt);
-    CAM.look.x = damp(CAM.look.x, P.x + dx * 10, 8, dt);
+    const lx = Math.sin(P.yaw), lz = Math.cos(P.yaw);
+    CAM.look.x = damp(CAM.look.x, P.x + lx * 10, 8, dt);
     CAM.look.y = damp(CAM.look.y, P.y + 1.0, 8, dt);
-    CAM.look.z = damp(CAM.look.z, P.z + dz * 10, 8, dt);
+    CAM.look.z = damp(CAM.look.z, P.z + lz * 10, 8, dt);
     CAM.fov = damp(CAM.fov, 66 + sp * 0.42, 4, dt);
+  } else if (G.sport === 'paraglide') {
+    // 第二摇杆（右半屏拖动）转视角：松手 1.4 秒后缓慢回正
+    if (CAM.lookHold > 0) CAM.lookHold -= dt; else { CAM.lookYaw = damp(CAM.lookYaw, 0, 2.0, dt); CAM.lookPitch = damp(CAM.lookPitch, 0, 2.0, dt); }
+    CAM.lookYaw = clamp(CAM.lookYaw, -3.0, 3.0); CAM.lookPitch = clamp(CAM.lookPitch, -0.38, 0.92);
+    const sp = P.pgSpeed || 0, fly = P.pgPhase === 'fly';
+    const a = P.yaw + CAM.lookYaw;
+    // 站在起飞台上 / 落地后：机位拉远抬高，能看到整张伞翼；飞行中跟飞
+    const dist = fly ? 14.5 + sp * 0.24 : 20.5;
+    const tx = P.x - Math.sin(a) * dist, tz = P.z - Math.cos(a) * dist;
+    const ty = Math.max(P.y + (fly ? 5.4 + Math.sin(CAM.lookPitch) * 9.0 - clamp(P.vy || 0, -8, 6) * 0.35 : 6.6 + Math.sin(CAM.lookPitch) * 9.0), terrainH(tx, tz) + 2.2);
+    CAM.pos.x = damp(CAM.pos.x, tx, 4.5, dt); CAM.pos.y = damp(CAM.pos.y, ty, 4.5, dt); CAM.pos.z = damp(CAM.pos.z, tz, 4.5, dt);
+    const dx = Math.sin(P.yaw), dz = Math.cos(P.yaw);
+    CAM.look.x = damp(CAM.look.x, P.x + dx * 9, 8, dt);
+    CAM.look.y = damp(CAM.look.y, P.y + 2.6, 8, dt);
+    CAM.look.z = damp(CAM.look.z, P.z + dz * 9, 8, dt);
+    CAM.fov = damp(CAM.fov, fly ? 64 + sp * 0.5 : 70, 4, dt);
   }
 }

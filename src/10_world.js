@@ -1456,6 +1456,7 @@ function initWorld(canvas) {
   buildLake(scene);
   if (typeof buildClimbZone === 'function') buildClimbZone(scene);
   if (typeof buildWingZone === 'function') buildWingZone(scene);
+  if (typeof buildParaglideZone === 'function') buildParaglideZone(scene);
   buildLifts(scene);
   buildCrystals(scene);
   buildGates(scene);

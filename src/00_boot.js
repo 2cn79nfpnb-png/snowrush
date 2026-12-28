@@ -77,6 +77,12 @@ function terrainH(x, z) {
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
   const lf = 1 - smoothstep(LAKE.r - 6, LAKE.r + 150, dl);
   h = lerp(h, LAKE.y, lf);
+  // 滑翔伞降落草坪：靶圈一带整平成一块平缓草甸（周围保留碗沿，落点好判断）
+  const dG = Math.hypot(x - 250, z - 610);
+  if (dG < 125) {
+    const gf = 1 - smoothstep(46, 125, dG);
+    h = lerp(h, 140 + (x - 250) * 0.03 - (z - 610) * 0.02, gf);
+  }
   // 世界边缘外：收拢
   const edge = Math.max(Math.abs(x), Math.abs(z));
   if (edge > 1400) h -= (edge - 1400) * 0.08;
