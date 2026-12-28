@@ -1,0 +1,208 @@
+/* =====================================================================
+ * 雪境狂飙 SNOWRUSH — 05 电影级后期管线
+ *   场景 →(MSAA HDR-ish RT)→ 亮部提取 → 高斯泛光 → ACES 胶片调色 + 暗角 + 颗粒
+ *   另外负责：每帧/每时段的曝光、电影对比度、轻微色偏
+ * ===================================================================== */
+const POST = {
+  ok: false, w: 0, h: 0, bw: 0, bh: 0,
+  sceneRT: null, bloomA: null, bloomB: null,
+  quadScene: null, quadCam: null, quad: null,
+  mBright: null, mBlur: null, mComp: null,
+  msaa: 4, useFxaa: false,
+  exposure: 1.0, bloomStr: 0.30, vig: 0.42, grain: 0.028, sat: 1.06, contrast: 1.04,
+  grad: { r: 1.0, g: 1.0, b: 1.0 },
+  budget: 1,   // 后期分辨率占渲染缓冲比例（动态分辨率下降低泛光成本）
+};
+
+const _POST_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+function initPost() {
+  const r = W.renderer;
+  const isGL2 = r.capabilities.isWebGL2;
+  POST.msaa = 4;
+  try {
+    if (isGL2 && THREE.WebGLMultisampleRenderTarget) {
+      const rt = new THREE.WebGLMultisampleRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
+      rt.samples = 4;
+      rt.texture.generateMipmaps = false;
+      POST.sceneRT = rt;
+      POST.useFxaa = false;
+    }
+  } catch (e) { POST.sceneRT = null; }
+  if (!POST.sceneRT) {
+    POST.sceneRT = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
+    POST.sceneRT.texture.generateMipmaps = false;
+    POST.useFxaa = true;
+  }
+  const bopt = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false };
+  POST.bloomA = new THREE.WebGLRenderTarget(2, 2, bopt);
+  POST.bloomB = new THREE.WebGLRenderTarget(2, 2, bopt);
+  POST.bloomA.texture.generateMipmaps = false; POST.bloomB.texture.generateMipmaps = false;
+
+  POST.quadScene = new THREE.Scene();
+  POST.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  POST.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
+  POST.quad.frustumCulled = false;
+  POST.quadScene.add(POST.quad);
+
+  POST.mBright = new THREE.ShaderMaterial({
+    uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 0.78 }, uKnee: { value: 0.30 } },
+    vertexShader: _POST_VS,
+    fragmentShader: `
+      precision highp float;
+      uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uThreshold, uKnee;
+      varying vec2 vUv;
+      void main(){
+        vec3 c = texture2D(tSrc, vUv + uTexel * vec2(-0.5, -0.5)).rgb;
+        c += texture2D(tSrc, vUv + uTexel * vec2( 0.5, -0.5)).rgb;
+        c += texture2D(tSrc, vUv + uTexel * vec2(-0.5,  0.5)).rgb;
+        c += texture2D(tSrc, vUv + uTexel * vec2( 0.5,  0.5)).rgb;
+        c *= 0.25;
+        float l = max(c.r, max(c.g, c.b));
+        float br = smoothstep(uThreshold, uThreshold + uKnee, l);
+        // 只保留亮部超出阈值的能量，避免整屏发灰
+        vec3 o = c * br * br;
+        gl_FragColor = vec4(o, 1.0);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+  POST.mBlur = new THREE.ShaderMaterial({
+    uniforms: { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
+    vertexShader: _POST_VS,
+    fragmentShader: `
+      precision highp float;
+      uniform sampler2D tSrc; uniform vec2 uDir;
+      varying vec2 vUv;
+      void main(){
+        vec3 c = texture2D(tSrc, vUv).rgb * 0.227027;
+        c += (texture2D(tSrc, vUv + uDir * 1.3846).rgb + texture2D(tSrc, vUv - uDir * 1.3846).rgb) * 0.3162162;
+        c += (texture2D(tSrc, vUv + uDir * 3.2307).rgb + texture2D(tSrc, vUv - uDir * 3.2307).rgb) * 0.0702703;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+  POST.mComp = new THREE.ShaderMaterial({
+    uniforms: {
+      tScene: { value: null }, tBloom: { value: null }, uTexel: { value: new THREE.Vector2() },
+      uExposure: { value: 1.0 }, uBloomStr: { value: 0.3 }, uSat: { value: 1.06 }, uContrast: { value: 1.04 },
+      uVig: { value: 0.42 }, uGrain: { value: 0.028 }, uTime: { value: 0 }, uFxaa: { value: 0 },
+      uTint: { value: new THREE.Vector3(1, 1, 1) },
+    },
+    vertexShader: _POST_VS,
+    fragmentShader: `
+      precision highp float;
+      uniform sampler2D tScene, tBloom; uniform vec2 uTexel;
+      uniform float uExposure, uBloomStr, uSat, uContrast, uVig, uGrain, uTime, uFxaa;
+      uniform vec3 uTint;
+      varying vec2 vUv;
+      float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+      vec3 fetchFxaa(vec2 uv){
+        vec3 cM = texture2D(tScene, uv).rgb;
+        if (uFxaa < 0.5) return cM;
+        vec3 cNW = texture2D(tScene, uv + vec2(-1.0, -1.0) * uTexel).rgb;
+        vec3 cNE = texture2D(tScene, uv + vec2( 1.0, -1.0) * uTexel).rgb;
+        vec3 cSW = texture2D(tScene, uv + vec2(-1.0,  1.0) * uTexel).rgb;
+        vec3 cSE = texture2D(tScene, uv + vec2( 1.0,  1.0) * uTexel).rgb;
+        float lM = luma(cM), lNW = luma(cNW), lNE = luma(cNE), lSW = luma(cSW), lSE = luma(cSE);
+        float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+        float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+        if (lMax - lMin < max(0.05, lMax * 0.12)) return cM;
+        vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+        float dl = max(luma(cNW + cNE + cSW + cSE) * 0.25, 0.0001);
+        dir = clamp(dir / (min(dl, 0.25) * 8.0), vec2(-1.0), vec2(1.0)) * uTexel;
+        vec3 a = 0.5 * (texture2D(tScene, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(tScene, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+        vec3 b = a * 0.5 + 0.25 * (texture2D(tScene, uv + dir * -0.5).rgb + texture2D(tScene, uv + dir * 0.5).rgb);
+        float lB = luma(b);
+        return (lB < lMin || lB > lMax) ? a : b;
+      }
+      vec3 aces(vec3 x){
+        // Narkowicz ACES 拟合
+        const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+      void main(){
+        vec3 srgb = fetchFxaa(vUv);
+        vec3 bl = texture2D(tBloom, vUv).rgb;
+        // 转到近似线性空间做曝光/泛光/胶片曲线
+        vec3 lin = pow(max(srgb, 0.0), vec3(2.2));
+        vec3 blin = pow(max(bl, 0.0), vec3(2.2));
+        lin = lin * uExposure + blin * uBloomStr * uExposure;
+        lin *= uTint;
+        vec3 c = aces(lin);
+        c = pow(c, vec3(1.0 / 2.2));
+        // 显示空间：饱和度 / 对比度 / 暗角 / 胶片颗粒
+        float l = luma(c);
+        c = mix(vec3(l), c, uSat);
+        c = (c - 0.5) * uContrast + 0.5;
+        vec2 q = vUv - 0.5;
+        float vd = length(q * vec2(1.0, 0.82)) * 1.42;
+        float vig = smoothstep(1.0, 0.36, vd);
+        c *= mix(1.0, vig, uVig);
+        float gr = fract(sin(dot(vUv * vec2(953.7, 701.3) + uTime * 0.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        c += gr * uGrain * (1.0 - l * 0.5);
+        gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+  POST.ok = true;
+}
+
+function resizePost(sw, sh) {
+  if (!POST.ok) return;
+  sw = Math.max(2, Math.round(sw)); sh = Math.max(2, Math.round(sh));
+  if (POST.w === sw && POST.h === sh) return;
+  POST.w = sw; POST.h = sh;
+  POST.sceneRT.setSize(sw, sh);
+  const bw = Math.max(2, Math.round(sw / 4)), bh = Math.max(2, Math.round(sh / 4));
+  POST.bw = bw; POST.bh = bh;
+  POST.bloomA.setSize(bw, bh); POST.bloomB.setSize(bw, bh);
+}
+
+function setPostExposure(e, bloom) {
+  POST.exposure = e;
+  if (bloom !== undefined) POST.bloomStr = bloom;
+}
+
+function renderPost(scene, camera, time, dt) {
+  const r = W.renderer;
+  if (!POST.ok || !POST.enabled) { r.setRenderTarget(null); r.render(scene, camera); return; }
+  // 1) 场景 → MSAA RT
+  r.setRenderTarget(POST.sceneRT);
+  r.clear();
+  r.render(scene, camera);
+  // 2) 亮部提取（1/4 分辨率）
+  POST.quad.material = POST.mBright;
+  POST.mBright.uniforms.tSrc.value = POST.sceneRT.texture;
+  POST.mBright.uniforms.uTexel.value.set(1 / POST.w, 1 / POST.h);
+  r.setRenderTarget(POST.bloomA);
+  r.render(POST.quadScene, POST.quadCam);
+  // 3) 两轮高斯模糊
+  POST.quad.material = POST.mBlur;
+  const dir = POST.mBlur.uniforms.uDir.value;
+  for (let i = 0; i < 2; i++) {
+    const k = 1 + i * 0.9;
+    POST.mBlur.uniforms.tSrc.value = POST.bloomA.texture;
+    dir.set(k / POST.bw, 0);
+    r.setRenderTarget(POST.bloomB);
+    r.render(POST.quadScene, POST.quadCam);
+    POST.mBlur.uniforms.tSrc.value = POST.bloomB.texture;
+    dir.set(0, k / POST.bh);
+    r.setRenderTarget(POST.bloomA);
+    r.render(POST.quadScene, POST.quadCam);
+  }
+  // 4) 合成到屏幕
+  POST.quad.material = POST.mComp;
+  const u = POST.mComp.uniforms;
+  u.tScene.value = POST.sceneRT.texture;
+  u.tBloom.value = POST.bloomA.texture;
+  u.uTexel.value.set(1 / POST.w, 1 / POST.h);
+  u.uExposure.value = POST.exposure;
+  u.uBloomStr.value = POST.bloomStr;
+  u.uSat.value = POST.sat; u.uContrast.value = POST.contrast;
+  u.uVig.value = POST.vig; u.uGrain.value = POST.grain;
+  u.uTime.value = (time || 0) % 100;
+  u.uFxaa.value = POST.useFxaa ? 1 : 0;
+  u.uTint.value.set(POST.grad.r, POST.grad.g, POST.grad.b);
+  r.setRenderTarget(null);
+  r.render(POST.quadScene, POST.quadCam);
+}

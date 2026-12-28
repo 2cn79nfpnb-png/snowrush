@@ -1,0 +1,20 @@
+import { chromium } from '/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.mjs';
+const ROOT='/home/user/Doubao/chats/38462061430585602/SnowRush';
+const b=await chromium.launch({ executablePath:'/usr/local/bin/chromium', headless:true, args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--ignore-gpu-blocklist','--disable-dev-shm-usage'] });
+const ctx=await b.newContext({ viewport:{width:900,height:420},deviceScaleFactor:2,isMobile:true,hasTouch:true });
+const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(String(e).slice(0,200)));
+await pg.goto('file://'+ROOT+'/dist/index.html',{waitUntil:'load',timeout:120000});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(500);
+await pg.evaluate(()=>localStorage.setItem('snowrush_qual_v1','2k')); await pg.reload({waitUntil:'load'});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(900);
+await pg.tap('#mapRow .mapBtn[data-map="wingsuit"]'); await pg.waitForTimeout(1300);
+await pg.screenshot({path:ROOT+'/shots/v17f_wing_title.png'});
+await pg.tap('#btnStart'); await pg.waitForTimeout(1500);
+await pg.screenshot({path:ROOT+'/shots/v17f_wing_platform.png'});
+// 雪地模式回归截图
+await pg.evaluate(()=>{ HUD.openPause(); }); await pg.waitForTimeout(300);
+await pg.tap('#pMapRow .pBtn[data-map="snow"]'); await pg.waitForTimeout(600);
+await pg.evaluate(()=>{ placePlayer(0); HUD.closePause(); }); await pg.waitForTimeout(1800);
+await pg.screenshot({path:ROOT+'/shots/v17f_snow.png'});
+console.log('OK', await pg.evaluate(()=>JSON.stringify({sport:G.sport,map:G.map})), 'ERRS', errs.join('|'));
+await b.close();

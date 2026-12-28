@@ -1,0 +1,29 @@
+# ---- 构建产物（build.py / build_apk.sh 生成，不入库）----
+dist/
+apk/build/
+apk/assets/index.html
+src/06_embed.js
+*.idsig
+*.apk
+
+# ---- 自测截图与临时脚本产物（README 用图在 docs/screenshots/）----
+shots/
+*.log
+_p*.py
+
+# ---- 本机工具链与签名 ----
+apk/debug.keystore
+apk/tools/
+.venv/
+__pycache__/
+*.pyc
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.xcuserdatad
+ios/build/
+ios/SnowRush.xcodeproj/
+ios/dist/

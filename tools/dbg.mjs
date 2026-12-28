@@ -1,0 +1,21 @@
+import { chromium } from '/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.mjs';
+const ROOT='/home/user/Doubao/chats/38462061430585602/SnowRush';
+const b=await chromium.launch({ executablePath:'/usr/local/bin/chromium', headless:true, args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--ignore-gpu-blocklist','--disable-dev-shm-usage'] });
+const ctx=await b.newContext({ viewport:{width:874,height:402},deviceScaleFactor:1,isMobile:true,hasTouch:true });
+const pg=await ctx.newPage(); pg.on('pageerror',e=>console.log('ERR',String(e).slice(0,200)));
+await pg.goto('file://'+ROOT+'/dist/index.html',{waitUntil:'load',timeout:120000});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(1200);
+await pg.tap('#btnStart'); await pg.waitForTimeout(1500);
+const r=await pg.evaluate(async ()=>{
+  const pad=document.getElementById('padL'); const rc=pad.getBoundingClientRect();
+  const cx=rc.left+rc.width*0.5, cy=rc.top+rc.height*0.55;
+  const out={rect:[rc.left,rc.top,rc.width,rc.height], bodyCls:document.body.className};
+  pad.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:7,pointerType:'touch',clientX:cx,clientY:cy}));
+  out.afterDown={knob:document.getElementById('joyKnob').style.transform, baseCls:document.getElementById('joyBase').className};
+  pad.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,cancelable:true,pointerId:7,pointerType:'touch',clientX:cx+40,clientY:cy}));
+  out.steer1=TOUCH.steerAnalog; out.knob2=document.getElementById('joyKnob').style.transform;
+  pad.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,cancelable:true,pointerId:7,pointerType:'touch',clientX:cx+40,clientY:cy}));
+  return out;
+});
+console.log(JSON.stringify(r));
+await b.close();

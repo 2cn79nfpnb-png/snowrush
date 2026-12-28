@@ -1,0 +1,20 @@
+import { chromium } from '/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.mjs';
+const ROOT='/home/user/Doubao/chats/38462061430585602/SnowRush';
+const b=await chromium.launch({ executablePath:'/usr/local/bin/chromium', headless:true, args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--ignore-gpu-blocklist','--disable-dev-shm-usage'] });
+const ctx=await b.newContext({ viewport:{width:874,height:402},deviceScaleFactor:1,isMobile:true,hasTouch:true });
+const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(String(e).slice(0,200)));
+await pg.goto('file://'+ROOT+'/dist/index.html',{waitUntil:'load',timeout:120000});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(800);
+await pg.evaluate(()=>{ localStorage.setItem('snowrush_qual_v1','lite'); }); await pg.reload({waitUntil:'load'});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(600);
+await pg.tap('#mapRow .mapBtn[data-map="climb"]'); await pg.waitForTimeout(500);
+await pg.tap('#btnStart'); await pg.waitForTimeout(1500);
+console.log('before', await pg.evaluate(()=>JSON.stringify({paused:G.paused,started:G.started,y:+P.y.toFixed(2),t:performance.now()})));
+await pg.keyboard.down('KeyW'); await pg.waitForTimeout(150);
+console.log('during', await pg.evaluate(()=>JSON.stringify({tuck:KEYS.tuck,brake:KEYS.brake,left:KEYS.left,y:+P.y.toFixed(2)})));
+await pg.waitForTimeout(800); await pg.keyboard.up('KeyW');
+console.log('after', await pg.evaluate(()=>JSON.stringify({y:+P.y.toFixed(2),E:+P.climbE.toFixed(3),t:performance.now(),time:G.time})));
+// 手动调用
+console.log('manual', await pg.evaluate(()=>{ KEYS.tuck=true; const y0=P.y; for(let i=0;i<20;i++) updateClimb(0.05); const y1=P.y; KEYS.tuck=false; return JSON.stringify({y0:+y0.toFixed(2),y1:+y1.toFixed(2)}); }));
+console.log('errs', errs.join('|'));
+await b.close();

@@ -1,0 +1,12 @@
+import { chromium } from '/opt/vm/preinstall/npm-global/lib/node_modules/playwright/index.mjs';
+const ROOT='/home/user/Doubao/chats/38462061430585602/SnowRush';
+const b=await chromium.launch({ executablePath:'/usr/local/bin/chromium', headless:true, args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--ignore-gpu-blocklist','--disable-dev-shm-usage'] });
+const pg=await b.newPage(); pg.on('pageerror',e=>console.log('ERR',String(e).slice(0,200)));
+await pg.goto('file://'+ROOT+'/dist/index.html',{waitUntil:'load',timeout:120000});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(500);
+await pg.evaluate(()=>localStorage.setItem('snowrush_qual_v1','lite')); await pg.reload({waitUntil:'load'});
+await pg.waitForSelector('#start',{state:'visible',timeout:120000}); await pg.waitForTimeout(600);
+await pg.evaluate(()=>{ chooseMap('wingsuit'); G.started=true; document.getElementById('start').style.display='none'; });
+console.log(await pg.evaluate(()=>{ const tr=[]; const x=-40, z=300, gy=terrainH(x,z); placeForSport(); G.started=true; P.x=x; P.z=z; P.y=gy+1.6; P.wsFly=true; P.speed=50; P.wsPitch=0.25; P.yaw=0; tr.push(['init',+gy.toFixed(1),+P.y.toFixed(1)]);
+ for(let i=0;i<6;i++){ updateWingsuit(1/60); tr.push([i,+terrainH(P.x,P.z).toFixed(1),+P.y.toFixed(1),+P.speed.toFixed(1),+P.wsPitch.toFixed(2),P.wsFly?1:0,P.wsLanded?1:0]); } return JSON.stringify(tr); }));
+await b.close();

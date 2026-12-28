@@ -1,0 +1,487 @@
+/* =====================================================================
+ * 雪境狂飙 SNOWRUSH — 40 主循环 / 电影镜头 / 后期合成 / 分辨率自适应 / FPS / 输入
+ *   v2.0：加载预热、标题英雄镜头、真实屏刷新率探测、动态分辨率、后期管线接入
+ * ===================================================================== */
+
+const CAM = { mode: 0, shake: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, orbit: 0, orbit0: 0, lookYaw: 0, lookPitch: 0, lookHold: 0 };
+const gFPS = {
+  ema: 0, ms: 16.7, hz: 0, hzObsMax: 0, hzSamples: 0, hzLocked: false,
+  bufW: 0, bufH: 0, fastCnt: 0, slowCnt: 0, lastHud: 0, frames: 0, t0: 0,
+  warmup: 0,
+};
+const RES = { dyn: 1, pr: 1 };
+
+/* 各画质档：基础像素比、阴影贴图边长、是否启用后期 */
+function qualityProfile() {
+  const cw = Math.max(1, window.innerWidth);
+  const dpr = Math.min(window.devicePixelRatio || 1, 3.2);
+  if (G.quality === '4k') return { pr: clamp(3840 / cw, 0.8, 6.0), shadow: 4096, post: true, name: '4K 电影' };
+  if (G.quality === '2k') return { pr: clamp(2560 / cw, 0.6, 3.2), shadow: 2048, post: true, name: '2K 极致' };
+  if (G.quality === '15k') return { pr: clamp(1920 / cw, 0.55, 3.2), shadow: 2048, post: true, name: '1.5K 高清' };
+  if (G.quality === 'low') return { pr: clamp(1280 / cw, 0.5, 2.2), shadow: 1024, post: false, name: '流畅' };
+  if (G.quality === 'lite') return { pr: clamp(768 / cw, 0.28, 1.6), shadow: 0, post: false, name: '低配极简' };
+  if (G.quality === 'ink') return { pr: clamp(1024 / cw, 0.34, 1.8), shadow: 0, post: false, name: '墨水屏·黑白' };
+  // auto：按设备像素比起步（上限 2.6，宽度上限 2200），动态分辨率接管
+  const base = clamp(dpr, 1, 2.6);
+  return { pr: Math.min(base, 2200 / cw), shadow: 2048, post: true, name: '自动' };
+}
+
+function applyResolution() {
+  if (!W.renderer) return;
+  const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
+  const q = qualityProfile();
+  let pr = q.pr;
+  if (G.quality === 'auto') pr = clamp(q.pr * RES.dyn, 0.5, 3.2);
+  RES.pr = pr;
+  W.renderer.setPixelRatio(pr);
+  W.renderer.setSize(cw, ch, false);
+  const bw = Math.max(2, Math.round(cw * pr)), bh = Math.max(2, Math.round(ch * pr));
+  gFPS.bufW = bw; gFPS.bufH = bh;
+  if (POST.ok) {
+    POST.enabled = q.post;
+    resizePost(bw, bh);
+  }
+  if (W.camera) { W.camera.aspect = cw / ch; W.camera.updateProjectionMatrix(); }
+}
+
+function applyShadowQuality() {
+  if (!W.renderer || !W.sun) return;
+  const q = qualityProfile();
+  const sun = W.sun;
+  if (q.shadow <= 0) { sun.castShadow = false; return; }
+  sun.castShadow = true;
+  const size = (W.renderer.capabilities.maxTextureSize || 2048) >= 4096 ? q.shadow : Math.min(1024, q.shadow);
+  if (sun.shadow.mapSize.x !== size) {
+    sun.shadow.mapSize.set(size, size);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  }
+}
+
+function applyQualityAssets() {
+  const ink = G.quality === 'ink';
+  const lite = G.quality === 'lite';
+  const lowTex = lite || ink;   // 低清贴图：低配档 & 墨水屏档（减少细碎噪点）
+  W.ink = ink;
+  document.documentElement.classList.toggle('ink', ink);
+  if (!ASSETS.ready || !W || !W.terrainU) return;
+  const tu = W.terrainU;
+  tu.uSnowMap.value = lowTex ? ASSETS.snowLow : ASSETS.snow;
+  tu.uCliffMap.value = lowTex ? ASSETS.cliffLow : ASSETS.cliff;
+  if (W.forestMat) {
+    const pt = lowTex ? ASSETS.pineLow : ASSETS.pine;
+    if (W.forestMat.map !== pt) {
+      W.forestMat.map = pt; W.forestMat.needsUpdate = true;
+      if (W.forestDepthMat) { W.forestDepthMat.map = pt; W.forestDepthMat.needsUpdate = true; }
+    }
+  }
+  const fFactor = ink ? 0.55 : (lite ? 0.42 : 1);
+  if (W.forestMeshes) W.forestMeshes.forEach(m => { if (m.userData && m.userData.fullCount) m.count = Math.max(1, Math.floor(m.userData.fullCount * fFactor)); });
+  if (typeof PHYS !== 'undefined' && PHYS && PHYS.woodMat) {
+    const wt = lowTex ? ASSETS.woodLow : ASSETS.wood;
+    if (PHYS.woodMat.map !== wt) { PHYS.woodMat.map = wt; PHYS.woodMat.needsUpdate = true; }
+  }
+  W.lite = lite;
+}
+function onQualityChanged() {
+  RES.dyn = 1; gFPS.fastCnt = 0; gFPS.slowCnt = 0;
+  // 墨水屏档默认限 60 帧（适配 60Hz 高刷墨水屏，又不会空耗电）；离开时还原
+  if (G.quality === 'ink' && !G.maxFPS) { G.maxFPS = 60; G._inkCap = true; }
+  else if (G._inkCap && G.quality !== 'ink') { G.maxFPS = 0; G._inkCap = false; }
+  applyQualityAssets();
+  applyShadowQuality();
+  applyResolution();
+}
+
+function toggleCamera() {
+  CAM.mode = 1 - CAM.mode;
+  if (window.HUD) HUD.toast(CAM.mode ? '🎥 第一人称' : '🎥 第三人称', '#9be6ff');
+}
+
+/* ---------------- 相机（第三人称更贴近骑手，速度感更强） ---------------- */
+function updateCamera(dt) {
+  const R = RIDES[G.ride];
+  // 第二摇杆视角：按住拖动时保持偏移，松手约 1.4 秒后缓慢回正
+  if (CAM.lookHold > 0) CAM.lookHold -= dt; else { CAM.lookYaw = damp(CAM.lookYaw, 0, 2.0, dt); CAM.lookPitch = damp(CAM.lookPitch, 0, 2.0, dt); }
+  CAM.lookYaw = clamp(CAM.lookYaw, -3.0, 3.0); CAM.lookPitch = clamp(CAM.lookPitch, -0.38, 0.92);
+  const dx = Math.sin(P.yaw), dz = Math.cos(P.yaw);
+  const vdx = Math.sin(P.yaw + CAM.lookYaw), vdz = Math.cos(P.yaw + CAM.lookYaw);
+  const pitch = CAM.lookPitch;
+  let tx, ty, tz, lx, ly, lz, fovT;
+  if (P.lift) {
+    const dist = 9.5, h = 4.6;
+    tx = P.x - dx * dist; tz = P.z - dz * dist; ty = P.y + h;
+    lx = P.x + dx * 6; ly = P.y + 1.5; lz = P.z + dz * 6;
+    fovT = 60;
+  } else if (CAM.mode === 1) {
+    ty = P.y + (G.ride === 'moto' ? 2.35 : 1.78);
+    tx = P.x + dx * 0.35; tz = P.z + dz * 0.35;
+    lx = P.x + vdx * 12; ly = P.y + 1.4 - (P.tuckVis * 0.25) + P.flipAngle * 0.5 + Math.sin(pitch) * 11; lz = P.z + vdz * 12;
+    fovT = 74 + clamp(P.speed, 0, 50) * 0.5;
+  } else {
+    const dist = 4.7 + Math.min(P.speed, 55) * 0.05 + (G.ride === 'moto' ? 3.1 : 0) + P.tuckVis * 0.8;
+    const height = 2.15 + (G.ride === 'moto' ? 1.45 : 0) + (G.ride === 'sled' ? -0.25 : 0) - P.tuckVis * 0.32;
+    const cosp = Math.cos(pitch);
+    tx = P.x - vdx * dist * cosp - P.vx * 0.055; tz = P.z - vdz * dist * cosp - P.vz * 0.055;
+    ty = P.y + height + Math.sin(pitch) * dist * 0.95;
+    lx = P.x + dx * 4.6; ly = P.y + 1.45; lz = P.z + dz * 4.6;
+    fovT = 64 + clamp(P.speed, 0, 55) * 0.42 + (P.boostT > 0 ? 5 : 0);
+  }
+  if (CAM.mode === 1 && !P.lift) {
+    CAM.pos.x = tx; CAM.pos.y = ty; CAM.pos.z = tz;
+  } else {
+    const lam = P.crashT > 0 ? 3.2 : 6.4;
+    CAM.pos.x = damp(CAM.pos.x, tx, lam, dt);
+    CAM.pos.y = damp(CAM.pos.y, ty, lam * 1.15, dt);
+    CAM.pos.z = damp(CAM.pos.z, tz, lam, dt);
+  }
+  const th = terrainH(CAM.pos.x, CAM.pos.z) + 1.25;
+  if (CAM.pos.y < th) CAM.pos.y = th;
+  const ll = P.crashT > 0 ? 5 : 11;
+  CAM.look.x = damp(CAM.look.x, lx, ll, dt);
+  CAM.look.y = damp(CAM.look.y, ly, ll, dt);
+  CAM.look.z = damp(CAM.look.z, lz, ll, dt);
+  CAM.fov = damp(CAM.fov, fovT, 4, dt);
+}
+
+function applyCamera() {
+  const cam = W.camera;
+  cam.position.copy(CAM.pos);
+  if (CAM.shake > 0.001) {
+    const s = CAM.shake;
+    cam.position.x += (Math.random() - 0.5) * s;
+    cam.position.y += (Math.random() - 0.5) * s * 0.7;
+    cam.position.z += (Math.random() - 0.5) * s;
+  }
+  cam.lookAt(CAM.look.x, CAM.look.y, CAM.look.z);
+  if (Math.abs(cam.fov - CAM.fov) > 0.05) { cam.fov = CAM.fov; cam.updateProjectionMatrix(); }
+}
+
+/* Android 返回键：游戏中打开暂停菜单 */
+window.__handleBack = function () {
+  if (G.started && !G.paused) { HUD.openPause(); return true; }
+  if (G.paused) { HUD.closePause(); return true; }
+  return false;
+};
+
+/* ---------------- 标题画面：英雄机位（低机位慢摇 + 雪山远景） ---------------- */
+function setupTitleState() {
+  CAM.orbit = 0;
+  CAM.shake = 0;
+  if (P.model) {
+    P.model.root.visible = true;
+    P.model.root.position.set(P.x, P.y, P.z);
+    P.model.root.rotation.set(0, P.yaw, 0);
+    P.model.body.rotation.set(0, 0, 0);
+    P.model.body.position.set(0, 0, 0);
+  }
+  if (window.resetTrack) resetTrack();
+  // 立刻把相机摆到位，避免第一帧从旧机位飞入
+  const a = P.yaw + Math.PI + 0.60;
+  CAM.pos.set(P.x + Math.sin(a) * 7.4, P.y + 2.5, P.z + Math.cos(a) * 7.4);
+  CAM.look.set(P.x + Math.sin(P.yaw) * 5.0, P.y + 1.5, P.z + Math.cos(P.yaw) * 5.0);
+  CAM.fov = 52;
+}
+
+function updateTitleScene(dt) {
+  G.time += dt;
+  CAM.orbit += dt * 0.16;
+  // 机位：在骑手侧后方 3/4 处缓慢摇移；骑手略微压低重心，雪山在身后展开
+  const a = P.yaw + Math.PI + 0.60 + Math.sin(CAM.orbit * 0.55) * 0.42;
+  const r = 7.1 + Math.sin(CAM.orbit * 0.4) * 0.9;
+  let cx = P.x + Math.sin(a) * r, cz = P.z + Math.cos(a) * r;
+  let cy = P.y + 2.15 + Math.sin(CAM.orbit * 0.8) * 0.22;
+  const th = terrainH(cx, cz) + 1.15;
+  if (cy < th) cy = th;
+  CAM.pos.set(cx, cy, cz);
+  // 取景偏右：让骑手落在画面左侧三分之一，右侧留给选单
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+  CAM.look.set(P.x + fx * 5.2 - fz * 4.3, P.y + 2.15 + Math.sin(CAM.orbit * 0.6) * 0.06, P.z + fz * 5.2 + fx * 4.3);
+  CAM.fov = 52;
+  CAM.shake = 0;
+  if (!W.fill) { W.fill = new THREE.DirectionalLight(0xfff2e0, 0.0); W.scene.add(W.fill); }
+  W.fill.intensity = 0.62;
+  W.fill.position.set(cx * 0.4 + P.x * 0.6 - Math.sin(a) * 2.5, cy + 2.4, cz * 0.4 + P.z * 0.6 - Math.cos(a) * 2.5);
+  W.fill.target.position.set(P.x, P.y + 1, P.z); W.fill.target.updateMatrixWorld();
+  if (P.model) {
+    P.model.root.visible = true;
+    P.model.root.position.set(P.x, P.y, P.z);
+    P.model.root.rotation.y = P.yaw;
+    P.model.lean.rotation.set(0, 0, Math.sin(G.time * 0.8) * 0.025);
+    poseRider(P.model, dt, { ride: G.ride, steer: Math.sin(G.time * 0.5) * 0.15, tuckVis: 0.26, grab: false, charging: false, grounded: true, braking: false, air: false });
+  }
+}
+
+/* ---------------- 启动游戏 ---------------- */
+function startGame() {
+  if (G.started) return;
+  if (W.fill) W.fill.intensity = 0;
+  G.started = true; G.paused = false;
+  document.body.classList.add('playing');
+  $id('start').classList.add('hidden');
+  $id('advBox').classList.remove('open');
+  $id('hud').classList.remove('hidden');
+  G.score = 0; G.combo = 0; G.comboTimer = 0; P.topSpeed = 0; P.dist = 0;
+  if (window.placeForSport) placeForSport(); else placePlayer(G.spawnAt);
+  rebuildRiderModel(true);
+  if (window.applySportVisual) applySportVisual();
+  if (P.model) P.model.root.visible = true;
+  HUD.onRideChanged();
+  CAM.pos.set(P.x - Math.sin(P.yaw) * 6.5, P.y + 3.0, P.z - Math.cos(P.yaw) * 6.5);
+  CAM.look.set(P.x + Math.sin(P.yaw) * 4.5, P.y + 1.45, P.z + Math.cos(P.yaw) * 4.5);
+  CAM.fov = 64; CAM.mode = 0;
+  initAudio(); audioResume();
+  // 开始探测屏幕刷新率（忽略刚进入游戏时的着色器/纹理预热帧）
+  gFPS.warmup = 1.2; gFPS.hzObsMax = 0; gFPS.hzSamples = 0; gFPS.hzLocked = false; gFPS.hz = 0;
+  gFPS.ema = 0; gFPS.t0 = 0; gFPS.frames = 0; gFPS.fastCnt = 0; gFPS.slowCnt = 0;
+  HUD.toast(IS_TOUCH ? '❄ 左半屏拖动开始滑行 · 右下大按钮起跳' : '❄ 欢迎来到雪境狂飙！暂停菜单里可以接挑战任务', '#9be6ff');
+}
+
+/* ---------------- 雪晶自由收集 ---------------- */
+function checkFreeCrystals() {
+  if (MIS.id === 'treasure') return;
+  for (const c of W.crystals) {
+    if (c.got) continue;
+    if (Math.hypot(P.x - c.x, P.z - c.z) < 4.2 && Math.abs(P.y - c.y) < 6.5) {
+      c.got = true; c.g.visible = false;
+      G.score += 100; sfxDing(900, 0.28);
+      spawnSpray(c.x, c.y - 1, c.z, 0, 2.5, 0, 18);
+      HUD.toast('❄ 发现雪晶 +100', '#4de8ff');
+    }
+  }
+}
+
+/* ---------------- FPS 测量 + 屏刷新率探测 + 动态分辨率 ---------------- */
+function measureFPS(now, dt) {
+  // 逐帧瞬时 EMA（用于面板显示，响应更快）
+  const inst = 1 / Math.max(dt, 0.0005);
+  gFPS.ema = gFPS.ema > 0 ? lerp(gFPS.ema, inst, 0.08) : inst;
+  gFPS.ms = 1000 / Math.max(gFPS.ema, 1);
+  if (!gFPS.t0) { gFPS.t0 = now; gFPS.frames = 0; }
+  gFPS.frames++;
+  const el = (now - gFPS.t0) / 1000;
+  if (el >= 0.5) {
+    const fps = gFPS.frames / el;
+    gFPS.frames = 0; gFPS.t0 = now;
+    if (G.started) {
+      if (gFPS.warmup > 0) gFPS.warmup -= el;
+      else if (!gFPS.hzLocked) {
+        // 热身结束后连续 5 个 0.5s 窗口里取可达到的最大帧率 → 映射屏幕刷新率
+        gFPS.hzObsMax = Math.max(gFPS.hzObsMax, fps); gFPS.hzSamples++;
+        if (gFPS.hzSamples >= 5) {
+          const cands = [60, 90, 120, 144, 240];
+          let best = 60;
+          for (const c of cands) if (gFPS.hzObsMax >= c * 0.90) best = c;
+          gFPS.hz = best; gFPS.hzLocked = true;
+        }
+      }
+    }
+    // 自动画质：保帧率
+    if (G.quality === 'auto' && G.started && !G.paused && gFPS.warmup <= 0) {
+      const target = G.maxFPS || gFPS.hz || 60;
+      if (fps < target * 0.86) {
+        gFPS.slowCnt++; gFPS.fastCnt = 0;
+        if (gFPS.slowCnt >= 2 && RES.dyn > 0.56) { RES.dyn = Math.max(0.55, RES.dyn * 0.88); gFPS.slowCnt = 0; applyResolution(); }
+      } else if (fps > target * 0.975) {
+        gFPS.fastCnt++; gFPS.slowCnt = 0;
+        if (gFPS.fastCnt >= 4 && RES.dyn < 1) { RES.dyn = Math.min(1, RES.dyn * 1.045); gFPS.fastCnt = 0; applyResolution(); }
+      } else { gFPS.fastCnt = 0; gFPS.slowCnt = 0; }
+    }
+  }
+  if (G.showFPS && now - gFPS.lastHud > 220) {
+    gFPS.lastHud = now;
+    HUD.updateFPS(gFPS.ema || 60, gFPS.ms, gFPS.bufW, gFPS.bufH, gFPS.hz, RES.pr, G.quality === 'auto' ? '自动' : QUAL_NAMES[G.quality]);
+  }
+}
+
+/* ---------------- 主循环 ---------------- */
+let _lastT = 0, _lastRender = 0, _booted = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!_lastT) { _lastT = now; _lastRender = now; return; }
+  // 帧率上限
+  if (G.maxFPS > 0 && now - _lastRender < (1000 / G.maxFPS) - 1.2) return;
+  let dt = (now - _lastRender) / 1000;
+  if (dt > 0.05) dt = 0.05;
+  if (dt < 0.0005) dt = 0.0005;
+  _lastRender = now;
+  _lastT = now;
+
+  if (!G.started) {
+    updateTitleScene(dt);
+    updatePhysics(dt, false);
+    updateWorld(dt, CAM.pos, G.time);
+    updateSunFollow(P.x, P.y, P.z);
+    applyCamera();
+    measureFPS(now, dt);
+    renderPost(W.scene, W.camera, G.time, dt);
+    return;
+  }
+  if (!G.paused) {
+    G.time += dt;
+    const steps = dt > 0.026 ? 2 : 1;
+    if (G.sport === 'snow') {
+      for (let i = 0; i < steps; i++) updatePlayer(dt / steps);
+      updateNPCs(dt);
+      updatePhysics(dt, true);
+      if (window.MIS) HUD.tickMission(dt);
+      checkFreeCrystals();
+      updateCamera(dt);
+    } else {
+      for (let i = 0; i < steps; i++) updateSport(dt / steps);
+      updateSportCamera(dt);
+    }
+    if (CAM.shake > 0) CAM.shake = Math.max(0, CAM.shake - dt * 2.2);
+    // 贴地接触暗部（真实阴影之外的微弱补充）
+    if (W.shadow && G.sport === 'snow') {
+      const gy = terrainH(P.x, P.z) + rampExtra(P.x, P.z);
+      const air = Math.max(0, P.y - gy);
+      W.shadow.position.set(P.x, gy + 0.08, P.z);
+      const r = RIDES[G.ride].radius * 1.25 * (1 + air * 0.05);
+      W.shadow.scale.set(r, 1, r);
+    }
+    HUD.update(dt);
+    audioUpdate(dt);
+  }
+  updateWorld(dt, CAM.pos, G.time);
+  // 太阳阴影相机跟随：以骑手前方地面为焦点
+  const fx = P.x + Math.sin(P.yaw) * 16, fz = P.z + Math.cos(P.yaw) * 16;
+  updateSunFollow(fx, terrainH(fx, fz), fz);
+  applyCamera();
+  measureFPS(now, dt);
+  renderPost(W.scene, W.camera, G.time, dt);
+}
+
+/* ---------------- 键盘输入 ---------------- */
+function bindKeyboard() {
+  const down = e => {
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === ' ' || k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') e.preventDefault();
+    if (e.repeat) return;
+    if (k === 'Escape' || k === 'p') {
+      if (G.started) { if (G.paused) HUD.closePause(); else HUD.openPause(); }
+      return;
+    }
+    if (!G.started) { if (k === 'Enter') startGame(); return; }
+    if (G.paused) return;
+    switch (k) {
+      case 'a': case 'ArrowLeft': KEYS.left = true; break;
+      case 'd': case 'ArrowRight': KEYS.right = true; break;
+      case 'w': case 'ArrowUp': KEYS.tuck = true; break;
+      case 's': case 'ArrowDown': KEYS.brake = true; break;
+      case ' ': KEYS.jump = true; P.jumpBufT = 0.35; audioResume(); break;
+      case 'Shift': KEYS.boost = true; break;
+      case 'c': KEYS.grab = true; break;
+      case 'q': doSpin(-1); break;
+      case 'e': doSpin(1); break;
+      case 'z': doFlip(1); break;
+      case 'x': doFlip(-1); break;
+      case 'b': doBoardFlip(); break;
+      case 'f': interactAction(); break;
+      case 'v': toggleCamera(); break;
+      case 't': applyTimeOfDay(G.timeOfDay + 1); HUD.onRideChanged(); HUD.toast('🕐 ' + TOD[G.timeOfDay].name, '#9be6ff'); break;
+      case 'y': G.weather = (G.weather + 1) % 3; HUD.onRideChanged(); HUD.toast(['🌤 放晴', '🌨 小雪', '❄️ 大雪'][G.weather], '#9be6ff'); break;
+      case 'r': if (G.sport !== 'snow' && window.placeForSport) { placeForSport(); applySportVisual(); } else placePlayer(G.spawnAt); HUD.toast('↩ 回到出生点', '#9be6ff'); break;
+      case 'm': G.soundOn = !G.soundOn; HUD.toast(G.soundOn ? '🔊 声音开' : '🔇 静音', '#9be6ff'); break;
+    }
+  };
+  const up = e => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    switch (k) {
+      case 'a': case 'ArrowLeft': KEYS.left = false; break;
+      case 'd': case 'ArrowRight': KEYS.right = false; break;
+      case 'w': case 'ArrowUp': KEYS.tuck = false; break;
+      case 's': case 'ArrowDown': KEYS.brake = false; break;
+      case ' ': KEYS.jump = false; break;
+      case 'Shift': KEYS.boost = false; break;
+      case 'c': KEYS.grab = false; break;
+    }
+  };
+  window.addEventListener('keydown', down);
+  window.addEventListener('keyup', up);
+  window.addEventListener('blur', () => {
+    for (const k in KEYS) KEYS[k] = false;
+    TOUCH.left = TOUCH.right = TOUCH.jump = TOUCH.brake = TOUCH.tuck = TOUCH.grab = false; TOUCH.steerAnalog = 0;
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && G.started && !G.paused) { HUD.openPause(); }
+  });
+}
+
+/* ---------------- 窗口尺寸 ---------------- */
+function bindResize() {
+  window.addEventListener('resize', () => { applyResolution(); });
+  window.addEventListener('orientationchange', () => { setTimeout(() => applyResolution(), 250); });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault());
+}
+
+/* ---------------- 启动（分步加载 + 着色器预热 + 电影标题镜头） ---------------- */
+const _raf = () => new Promise(r => requestAnimationFrame(() => r()));
+const _wait = ms => new Promise(r => setTimeout(r, ms));
+async function boot() {
+  if (_booted) return; _booted = true;
+  const setL = (p, t) => { $id('loaderFill').style.width = p + '%'; if (t !== undefined) $id('loaderTxt').textContent = t; };
+  // 画质：记住用户手动选择；没选过时，低性能设备（内存<=3GB 或 核心<=4）自动进低配档
+  try {
+    const saved = localStorage.getItem('snowrush_qual_v1');
+    if (saved && QUAL_NAMES[saved]) G.quality = saved;
+    else if (G.quality === 'auto') {
+      const ua = navigator.userAgent || '';
+      if (/e-?ink|onyx|boox|hanvon|inkos/i.test(ua)) G.quality = 'ink';
+      else {
+        const dm = navigator.deviceMemory || 0, hc = navigator.hardwareConcurrency || 8;
+        const weak = (dm > 0 && dm <= 3) || hc <= 4;
+        if (weak) G.quality = 'lite';
+      }
+    }
+  } catch (e) { }
+  if (G.quality === 'ink' && !G.maxFPS) { G.maxFPS = 60; G._inkCap = true; }
+  try {
+    setL(5, '正在准备渲染器…'); await _raf(); await _raf(); await _wait(20);
+    setL(10, '正在解码高清写实贴图（雪地 / 雪岩 / 原木 / 雪杉）…'); await _raf(); await _wait(10);
+    await preloadAssets();
+    setL(30, '正在生成雪山地形与森林…'); await _raf(); await _wait(10);
+    initWorld($id('gl'));
+    setL(52, '地形与雪山就绪，生成后期管线…'); await _raf(); await _wait(16);
+    initPost();
+    setL(64, '布置缆车、小镇、物理道具与滑手…'); await _raf(); await _wait(16);
+    initTrack(W.scene);
+    initNPCs(W.scene);
+    initPhysics(W.scene);
+    applyQualityAssets();
+    rebuildRiderModel(true);
+    placePlayer(G.spawnAt);
+    HUD.init();
+    bindKeyboard();
+    bindResize();
+    applyShadowQuality();
+    applyResolution();
+    setL(78, '编译着色器与预热首帧…'); await _raf(); await _wait(16);
+    setupTitleState();
+    applyCamera();
+    try { W.renderer.compile(W.scene, W.camera); } catch (e) { }
+    updateWorld(0.016, CAM.pos, 0);
+    updateSunFollow(P.x, P.y, P.z);
+    renderPost(W.scene, W.camera, 0, 0.016); await _raf();
+    renderPost(W.scene, W.camera, 0.016, 0.016); await _raf();
+    setL(100, '进入雪境'); await _wait(160);
+    const ld = $id('loader');
+    ld.classList.add('out');
+    setTimeout(() => { if (ld) ld.style.display = 'none'; }, 700);
+    $id('start').classList.remove('hidden');
+    $id('hud').classList.add('hidden');
+    _lastT = 0; _lastRender = 0;
+    requestAnimationFrame(frame);
+  } catch (err) {
+    const lt = $id('loaderTxt');
+    if (lt) { lt.style.color = '#ff8a7a'; lt.textContent = '启动失败：' + (err && err.message ? err.message : err); }
+    try { console.error('[SnowRush boot]', err); } catch (e) { }
+  }
+}
+window.addEventListener('error', (ev) => {
+  try { console.error('[SnowRush error]', ev.message, ev.filename, ev.lineno); } catch (e) { }
+});
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();

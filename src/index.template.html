@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1220">
+<title>雪境狂飙 SNOWRUSH</title>
+<style>
+:root{
+  --c1:#6fe3ff; --c2:#ffb347; --c3:#ff5a36; --glass:rgba(10,18,32,.55); --line:rgba(255,255,255,.14);
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px); --safe-l:env(safe-area-inset-left,0px); --safe-r:env(safe-area-inset-right,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#050a14;color:#eef6ff;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;background:#050a14}
+.hidden{display:none!important}
+button{font-family:inherit;color:inherit;cursor:pointer;border:none;background:none;padding:0}
+
+/* ---------------- 加载层 ---------------- */
+#loader{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  background:radial-gradient(120% 90% at 50% 0%,#12233f 0%,#070d1a 62%,#03060c 100%);transition:opacity .6s ease}
+#loader.out{opacity:0;pointer-events:none}
+#loader .lLogo{font-size:clamp(38px,8vw,72px);font-weight:900;font-style:italic;letter-spacing:.08em;
+  background:linear-gradient(180deg,#ffffff 10%,#9be6ff 55%,#4aa8ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 6px 24px rgba(40,120,255,.45))}
+#loader .lEn{font-size:12px;letter-spacing:.6em;color:#ffcf7a;font-weight:800;margin-top:-8px}
+#loaderBar{width:min(320px,72vw);height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+#loaderFill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#6fe3ff,#9be6ff,#ffd23f);transition:width .25s ease}
+#loaderTxt{font-size:12.5px;color:#a9c6e2;letter-spacing:.06em;min-height:18px}
+#loaderTip{margin-top:8px;font-size:11px;color:#6f8cab;max-width:80vw;text-align:center;line-height:1.6}
+
+/* ---------------- 通用玻璃面板 ---------------- */
+.glass{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px}
+
+/* ---------------- 开始界面 ---------------- */
+#start{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:calc(14px + var(--safe-t)) 16px calc(14px + var(--safe-b));overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
+  background:linear-gradient(90deg,rgba(4,10,22,.10) 0%,rgba(4,10,22,.10) 26%,rgba(4,10,22,.34) 50%,rgba(4,10,22,.60) 100%),linear-gradient(180deg,rgba(4,10,22,0) 0%,rgba(4,10,22,.10) 55%,rgba(3,7,16,.72) 100%)}
+@media (min-width:861px){#start{padding-left:170px}}
+#start .logo{text-align:center;line-height:1;margin-bottom:2px;filter:drop-shadow(0 6px 24px rgba(40,120,255,.5))}
+#start .logo-cn{font-size:clamp(36px,8.4vh,76px);font-weight:900;letter-spacing:.08em;
+  background:linear-gradient(180deg,#ffffff 10%,#9be6ff 55%,#4aa8ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;font-style:italic}
+#start .logo-en{margin-top:2px;font-size:clamp(11px,1.8vh,17px);letter-spacing:.62em;font-weight:800;color:#ffcf7a;text-indent:.62em}
+#start .tag{margin:4px 0 6px;font-size:clamp(10px,1.5vh,13px);color:#cfe2f6;letter-spacing:.06em;text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+#start .secTitle{font-size:10.5px;letter-spacing:.18em;color:#b9d3ee;margin:5px 0 4px;font-weight:800;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+#rideRow{display:flex;gap:9px;flex-wrap:wrap;justify-content:center;max-width:820px}
+.rideBtn{width:118px;padding:7px 6px 6px;border-radius:14px;background:rgba(10,20,38,.66);border:1.5px solid rgba(255,255,255,.16);
+  text-align:center;transition:transform .12s, border-color .12s, background .12s;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.rideBtn .em{font-size:23px;display:block;line-height:1.1}
+.rideBtn .nm{font-weight:800;font-size:14px;margin-top:1px}
+.rideBtn .ds{font-size:10px;color:#a9c2dd;margin-top:2px;line-height:1.25}
+.rideBtn.on{border-color:var(--c1);background:linear-gradient(180deg,rgba(46,140,230,.5),rgba(10,20,38,.74));box-shadow:0 0 22px rgba(90,200,255,.4);transform:translateY(-2px)}
+#outfitRow{display:flex;gap:10px;margin-top:4px;justify-content:center}
+.outfitDot{width:27px;height:27px;border-radius:50%;border:2px solid rgba(255,255,255,.3);position:relative;overflow:hidden}
+.outfitDot.on{border-color:#fff;box-shadow:0 0 0 3px rgba(120,220,255,.5)}
+#spawnRow{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center}
+.pillBtn{padding:6px 14px;border-radius:999px;background:rgba(10,20,38,.66);border:1.5px solid rgba(255,255,255,.16);font-size:13px;font-weight:700}
+.pillBtn.on{border-color:var(--c2);color:#ffe2b3;background:rgba(120,70,20,.5)}
+#optRow{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center}
+#mapRow{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center}
+.optBtn{padding:5px 11px;border-radius:10px;background:rgba(10,20,38,.66);border:1.5px solid rgba(255,255,255,.14);font-size:12px;font-weight:700;color:#d5e6f8}
+.optBtn.on{border-color:var(--c1);color:#e6faff;background:rgba(30,90,150,.55)}
+#advBox{display:flex;flex-direction:column;align-items:center}
+#advToggle{display:none;margin-top:8px;padding:8px 18px;border-radius:999px;background:rgba(10,20,38,.66);border:1.5px solid rgba(255,255,255,.16);font-size:12.5px;font-weight:700;color:#cfe3f8}
+.sMisc{display:flex;flex-direction:column;align-items:center}
+.sHalf{display:flex;flex-direction:column;align-items:center}
+#btnStart{margin-top:10px;padding:12px 56px;border-radius:999px;font-size:clamp(17px,2.9vh,21px);font-weight:900;letter-spacing:.12em;
+  color:#08131f;background:linear-gradient(180deg,#fff3c4 0%,#ffc24d 55%,#ff8a2a 100%);box-shadow:0 10px 34px rgba(255,150,40,.45), inset 0 -3px 0 rgba(120,50,0,.25);
+  transition:transform .1s;flex-shrink:0}
+#btnStart:active{transform:scale(.96)}
+#startTips{margin-top:7px;font-size:10.5px;color:#9fb9d6;text-align:center;line-height:1.7;max-width:780px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+#startTips b{color:#e3f1ff;background:rgba(255,255,255,.1);padding:1px 6px;border-radius:5px;margin:0 2px;font-weight:700}
+#startCredits{margin-top:6px;font-size:10px;color:#6f8cab;letter-spacing:.08em}
+
+/* ---------------- HUD ---------------- */
+#vignette{display:none}
+#hud{position:fixed;inset:0;z-index:20;pointer-events:none;font-variant-numeric:tabular-nums}
+#hud .pe{pointer-events:auto}
+
+/* 左上：品牌 + 状态 + 小地图 */
+#hudTL{position:absolute;top:calc(8px + var(--safe-t));left:calc(10px + var(--safe-l));display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+#brandChip{display:flex;align-items:center;gap:6px;padding:5px 10px;font-weight:900;font-size:12.5px;letter-spacing:.06em;font-style:italic;
+  background:linear-gradient(90deg,rgba(8,18,36,.78),rgba(8,18,36,.4));border:1px solid var(--line);border-radius:11px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#brandChip span{color:var(--c1)}
+#stateChip{display:flex;gap:5px;flex-wrap:wrap;max-width:52vw}
+.miniChip{padding:3px 8px;border-radius:8px;background:rgba(8,16,30,.62);border:1px solid var(--line);font-size:11px;font-weight:700;color:#dcecfa;white-space:nowrap}
+#miniWrap{position:relative;width:124px;height:124px;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.25);box-shadow:0 6px 20px rgba(0,0,0,.4);margin-top:2px;background:rgba(6,12,24,.5)}
+#mini{width:124px;height:124px;display:block}
+#miniN{position:absolute;top:3px;right:5px;font-size:9px;font-weight:800;color:#fff;opacity:.75;text-shadow:0 1px 2px #000}
+
+/* 右上：FPS 面板（始终实时显示） */
+#fpsPanel{position:absolute;top:calc(8px + var(--safe-t));right:calc(10px + var(--safe-r));min-width:166px;padding:7px 11px 6px;border-radius:13px;
+  background:rgba(5,11,22,.66);border:1px solid rgba(120,220,255,.3);box-shadow:0 4px 18px rgba(0,0,0,.35);text-align:right;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#fpsTop{display:flex;align-items:baseline;justify-content:flex-end;gap:4px}
+#fpsNum{font-size:30px;font-weight:900;line-height:1;color:#7dffb0;letter-spacing:-.02em}
+#fpsNum.mid{color:#ffd23f}#fpsNum.low{color:#ff6b5e}
+#fpsUnit{font-size:11px;font-weight:800;color:#8fd3ff;letter-spacing:.08em}
+#fpsSub{font-size:10px;color:#a9c4de;margin-top:2px;white-space:nowrap}
+#fpsGraph{display:block;width:168px;height:22px;margin-top:3px;opacity:.95}
+
+/* 右上下方：分数连击 */
+#scoreBox{position:absolute;top:calc(102px + var(--safe-t));right:calc(10px + var(--safe-r));text-align:right;padding:5px 11px;border-radius:13px;
+  background:rgba(5,11,22,.55);border:1px solid var(--line);min-width:166px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#scoreNum{font-size:21px;font-weight:900;color:#fff;text-shadow:0 2px 10px rgba(80,170,255,.5)}
+#scoreLbl{font-size:9.5px;color:#9ab6d3;letter-spacing:.16em;font-weight:700}
+#comboRow{margin-top:2px;font-size:12.5px;font-weight:900;color:#ffd23f;min-height:17px}
+#comboBar{height:3px;border-radius:2px;background:rgba(255,255,255,.12);margin-top:3px;overflow:hidden}
+#comboFill{height:100%;width:0%;background:linear-gradient(90deg,#ffd23f,#ff7a3d);border-radius:2px}
+
+/* 左下：速度 */
+#speedBox{position:absolute;left:calc(12px + var(--safe-l));bottom:calc(10px + var(--safe-b));display:flex;flex-direction:column;align-items:flex-start;
+  padding:5px 12px 7px;border-radius:15px;background:rgba(5,11,22,.55);border:1px solid var(--line);min-width:142px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#spdRow{display:flex;align-items:baseline;gap:5px}
+#spdNum{font-size:42px;font-weight:900;line-height:1;font-style:italic;letter-spacing:-.03em;
+  background:linear-gradient(180deg,#fff 20%,#8fdcff 90%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 10px rgba(70,160,255,.35))}
+#spdUnit{font-size:11.5px;font-weight:800;color:#8fd3ff;letter-spacing:.1em}
+#altTxt{font-size:10.5px;color:#aecbe5;margin-top:1px;white-space:nowrap}
+#spdBar{height:3.5px;width:100%;margin-top:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+#spdFill{height:100%;width:0%;background:linear-gradient(90deg,#6fe3ff,#7dffb0,#ffd23f,#ff5a36)}
+#boostBar{height:3px;width:100%;margin-top:3px;border-radius:2px;background:rgba(255,255,255,.10);overflow:hidden}
+#boostFill{height:100%;width:100%;background:linear-gradient(90deg,#ffb347,#ffe27a);border-radius:2px}
+
+/* 底部中间提示 */
+#prompt{position:absolute;left:50%;bottom:calc(92px + var(--safe-b));transform:translateX(-50%);padding:7px 16px;border-radius:999px;max-width:78vw;
+  background:rgba(6,14,28,.86);border:1.5px solid rgba(140,220,255,.5);font-size:13px;font-weight:800;color:#dff4ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  box-shadow:0 6px 24px rgba(0,0,0,.4);pointer-events:none}
+#prompt b{color:#ffd23f}
+
+/* 任务条（暂停键下方，错开不重叠） */
+#missionBar{position:absolute;left:50%;top:calc(52px + var(--safe-t));transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100vw - 220px);
+  padding:5px 7px 5px 14px;border-radius:999px;background:rgba(6,14,28,.78);border:1px solid rgba(255,210,63,.5);font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden}
+#missionBar .mt{color:#ffd23f;flex-shrink:0}
+#missionBar .ms{color:#bfe0ff;overflow:hidden;text-overflow:ellipsis}
+#missionQuit{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.14);font-size:13px;line-height:26px;text-align:center;font-weight:900;pointer-events:auto;flex-shrink:0}
+
+/* 连击/技巧飘字 */
+#trickFeed{position:absolute;right:calc(12px + var(--safe-r));top:34%;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.trickItem{padding:5px 12px;border-radius:12px;background:linear-gradient(90deg,rgba(8,20,40,0),rgba(8,20,40,.8) 30%);border-right:3px solid var(--c2);
+  font-weight:900;font-size:14.5px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6);animation:trickIn .25s ease-out}
+.trickItem small{color:#ffd23f;font-size:12px;margin-left:6px}
+@keyframes trickIn{0%{transform:translateX(30px) scale(1.2);opacity:0}100%{transform:none;opacity:1}}
+#bigPop{position:absolute;left:50%;top:28%;transform:translate(-50%,-50%);font-size:44px;font-weight:900;font-style:italic;color:#fff;
+  text-shadow:0 4px 24px rgba(0,0,0,.6),0 0 30px rgba(255,190,80,.7);opacity:0;pointer-events:none;white-space:nowrap}
+
+/* 提示条 */
+#toast{position:absolute;left:50%;top:18%;transform:translate(-50%,-50%);padding:8px 20px;border-radius:13px;background:rgba(5,12,26,.88);max-width:82vw;text-align:center;
+  border:1px solid var(--line);font-size:15px;font-weight:900;letter-spacing:.03em;opacity:0;transition:opacity .25s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#toast.on{opacity:1}
+
+/* 暂停键：顶部正中 */
+#bPause{position:absolute;top:calc(8px + var(--safe-t));left:50%;transform:translateX(-50%);width:38px;height:38px;border-radius:50%;background:rgba(6,14,28,.62);
+  border:1px solid rgba(255,255,255,.22);pointer-events:auto;font-size:15px;display:flex;align-items:center;justify-content:center;z-index:3;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#bPause:active{transform:translateX(-50%) scale(.92)}
+
+/* ================= 触屏控制（仅触屏设备显示） ================= */
+#padL,#padR{display:none}
+body.touch.playing #padL,body.touch.playing #padR{display:block}
+/* 右侧第二摇杆：视角 */
+#camZone{display:none}
+body.touch.playing #camZone{display:block;position:absolute;right:0;top:10%;width:55%;height:90%;pointer-events:auto;touch-action:none;z-index:1}
+#joyRBase{position:absolute;width:126px;height:126px;margin:-63px 0 0 -63px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .12s;
+  background:radial-gradient(circle at 50% 50%,rgba(255,190,90,.12) 0%,rgba(255,190,90,.05) 55%,rgba(255,190,90,0) 72%);
+  border:2px solid rgba(255,212,135,.44);box-shadow:0 0 24px rgba(255,160,60,.22)}
+#joyRBase.on{opacity:1}
+#joyRKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 38% 32%,rgba(255,242,214,.95),rgba(255,182,92,.78) 55%,rgba(190,100,30,.78) 100%);
+  border:2px solid rgba(255,255,255,.65);box-shadow:0 4px 14px rgba(160,80,20,.45)}
+#joyRTag{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);font-size:9.5px;color:rgba(255,230,196,.78);letter-spacing:.08em;white-space:nowrap;font-weight:700}
+/* 左侧浮动虚拟摇杆：左半屏任意位置按下即出现 */
+#padL{position:absolute;left:0;top:12%;width:46%;height:88%;pointer-events:auto;touch-action:none;z-index:2}
+#joyBase{position:absolute;width:136px;height:136px;margin:-68px 0 0 -68px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .12s;
+  background:radial-gradient(circle at 50% 50%,rgba(120,220,255,.10) 0%,rgba(120,220,255,.05) 55%,rgba(120,220,255,0) 72%);
+  border:2px solid rgba(160,230,255,.38);box-shadow:0 0 26px rgba(80,180,255,.25)}
+#joyBase.on{opacity:1}
+#joyBase::before,#joyBase::after{content:"";position:absolute;background:rgba(180,235,255,.32)}
+#joyBase::before{left:50%;top:8%;bottom:8%;width:1.5px;transform:translateX(-50%)}
+#joyBase::after{top:50%;left:8%;right:8%;height:1.5px;transform:translateY(-50%)}
+#joyKnob{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 38% 32%,rgba(220,246,255,.95),rgba(110,200,255,.75) 55%,rgba(40,110,190,.75) 100%);
+  border:2px solid rgba(255,255,255,.65);box-shadow:0 4px 16px rgba(20,80,160,.45)}
+#joyTag{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);font-size:9.5px;color:rgba(210,236,255,.7);letter-spacing:.08em;white-space:nowrap;font-weight:700}
+#padHint{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);font-size:10px;color:rgba(210,236,255,.55);letter-spacing:.1em;white-space:nowrap;display:none}
+
+#padR{position:absolute;inset:0;pointer-events:none;z-index:2}
+.tbtn{position:absolute;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:50%;touch-action:none;
+  background:rgba(10,22,42,.55);border:1.6px solid rgba(255,255,255,.26);font-weight:900;color:#eef7ff;text-shadow:0 1px 3px rgba(0,0,0,.55);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:transform .06s,background .06s,border-color .06s;user-select:none;-webkit-user-select:none}
+.tbtn span{font-size:10px;font-weight:700;opacity:.86;margin-top:1px;letter-spacing:.04em}
+.tbtn .ic{font-size:22px;line-height:1.05}
+.tbtn.on{transform:scale(.9);background:rgba(70,170,255,.62);border-color:#b8efff}
+.tbtn.dim{opacity:.32}
+/* 右下手感布局：拇指主键 JUMP 最大，周围弧形排列动作键 */
+#bJump{right:calc(14px + var(--safe-r));bottom:calc(22px + var(--safe-b));width:96px;height:96px;
+  background:radial-gradient(circle at 35% 28%,rgba(130,228,255,.62),rgba(16,52,104,.78));border-color:rgba(150,232,255,.75);box-shadow:0 6px 24px rgba(40,140,255,.35)}
+#bJump .ic{font-size:28px}
+#bGrab{right:calc(122px + var(--safe-r));bottom:calc(20px + var(--safe-b));width:64px;height:64px}
+#bBoost{right:calc(206px + var(--safe-r));bottom:calc(24px + var(--safe-b));width:88px;height:62px;border-radius:31px;
+  background:radial-gradient(circle at 35% 28%,rgba(255,226,124,.66),rgba(112,58,12,.84));border-color:rgba(255,216,134,.85);box-shadow:0 6px 20px rgba(255,150,40,.38)}
+#bBoost .ic{font-size:20px}
+#bBoost.on{background:rgba(255,180,60,.82);border-color:#fff2c8}
+#bFlip{right:calc(132px + var(--safe-r));bottom:calc(98px + var(--safe-b));width:64px;height:64px}
+#bSpinL{right:calc(122px + var(--safe-r));bottom:calc(176px + var(--safe-b));width:58px;height:58px}
+#bSpinR{right:calc(48px + var(--safe-r));bottom:calc(132px + var(--safe-b));width:58px;height:58px}
+#bBoardFlip{right:calc(46px + var(--safe-r));bottom:calc(204px + var(--safe-b));width:56px;height:56px;display:none}
+#bInteract{position:absolute;right:calc(14px + var(--safe-r));bottom:calc(132px + var(--safe-b));display:none;flex-direction:row;gap:5px;width:auto;height:46px;padding:0 18px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,214,84,.95),rgba(255,146,44,.95));color:#1c1200;border:1.6px solid #fff3c4;font-size:14.5px;text-shadow:none;
+  box-shadow:0 6px 20px rgba(255,150,40,.4);animation:pulseBtn 1.4s ease-in-out infinite}
+@keyframes pulseBtn{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+body:not(.touch) #bInteract{display:none!important}
+
+/* 暂停菜单 */
+#pause{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(3,7,16,.74);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+#pauseCard{width:min(740px,96vw);max-height:94vh;overflow-y:auto;padding:16px 18px 18px;border-radius:22px;background:rgba(8,17,34,.94);border:1px solid var(--line);margin:auto}
+#pauseCard h2{margin:0 0 4px;font-size:22px;font-style:italic;letter-spacing:.08em}
+#pauseCard h2 small{font-size:11px;color:#8fb3d9;letter-spacing:.2em;margin-left:8px;font-style:normal}
+.pSec{margin-top:13px}
+.pSec h3{margin:0 0 7px;font-size:11px;letter-spacing:.2em;color:#8fb2d4;font-weight:800}
+.pRow{display:flex;gap:8px;flex-wrap:wrap}
+.pBtn{padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.075);border:1.5px solid rgba(255,255,255,.15);font-size:13.5px;font-weight:800;min-height:42px}
+.pBtn.on{border-color:var(--c1);background:rgba(40,120,200,.5)}
+.pBtn.big{background:linear-gradient(180deg,#ffd23f,#ff9a2a);color:#1b1300;border-color:#fff0bf;padding:11px 26px;font-size:16px}
+.pBtn:active{transform:scale(.96)}
+#pauseTip{margin-top:12px;font-size:11px;color:#94b1cf;line-height:1.6}
+
+/* ================= 手机竖屏 ================= */
+@media (max-width:860px){
+  #fpsPanel{min-width:136px;padding:5px 8px 5px;border-radius:11px}
+  #fpsNum{font-size:24px} #fpsGraph{width:136px;height:18px} #fpsSub{font-size:9px}
+  #scoreBox{top:calc(78px + var(--safe-t));min-width:136px;padding:4px 8px}
+  #scoreNum{font-size:18px}
+  #miniWrap,#mini{width:96px;height:96px}
+  #miniWrap{border-radius:11px}
+  #brandChip{font-size:11px;padding:4px 8px}
+  .miniChip{font-size:10px;padding:2px 6px}
+  #spdNum{font-size:34px}
+  #speedBox{min-width:112px;padding:4px 9px 6px}
+  #altTxt{font-size:9.5px}
+  #missionBar{top:calc(48px + var(--safe-t));font-size:11.5px;max-width:calc(100vw - 180px)}
+  #bPause{width:34px;height:34px;font-size:13px}
+  #trickFeed{top:30%}
+  #bigPop{font-size:32px}
+  #prompt{font-size:12px;bottom:calc(84px + var(--safe-b));padding:6px 12px}
+  .tbtn span{font-size:9px}
+  #bJump{width:88px;height:88px;right:calc(12px + var(--safe-r));bottom:calc(18px + var(--safe-b))}
+  #bGrab{width:58px;height:58px;right:calc(110px + var(--safe-r));bottom:calc(16px + var(--safe-b))}
+  #bBoost{right:calc(178px + var(--safe-r));bottom:calc(18px + var(--safe-b));width:76px;height:54px}
+  #bFlip{width:58px;height:58px;right:calc(118px + var(--safe-r));bottom:calc(86px + var(--safe-b))}
+  #bSpinL{width:52px;height:52px;right:calc(110px + var(--safe-r));bottom:calc(156px + var(--safe-b))}
+  #bSpinR{width:52px;height:52px;right:calc(44px + var(--safe-r));bottom:calc(118px + var(--safe-b))}
+  #bBoardFlip{width:50px;height:50px;right:calc(42px + var(--safe-r));bottom:calc(180px + var(--safe-b))}
+  #bInteract{right:calc(12px + var(--safe-r));bottom:calc(118px + var(--safe-b));height:42px;padding:0 15px;font-size:13.5px}
+}
+/* ================= 手机横屏（主要游玩姿态）================= */
+@media (max-height:520px) and (orientation:landscape){
+  #start{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);grid-template-areas:"logo ride" "go ride";
+    align-content:center;justify-content:center;align-items:center;justify-items:center;column-gap:16px;row-gap:4px;
+    padding:6px calc(16px + var(--safe-r)) 6px calc(16px + var(--safe-l));overflow:hidden}
+  #start .sLogo{grid-area:logo;display:flex;flex-direction:column;align-items:center}
+  #start .sGo{grid-area:go;display:flex;flex-direction:column;align-items:center}
+  #start .sRide{grid-area:ride;display:flex;flex-direction:column;align-items:center;width:100%}
+  #start .logo{margin-bottom:0}
+  #start .logo-cn{font-size:clamp(34px,6.4vh,52px)} #start .logo-en{font-size:10px;letter-spacing:.5em} #start .tag{display:none}
+  #start .secTitle{margin:2px 0 4px;font-size:10px;letter-spacing:.14em}
+  #rideRow{gap:6px;max-width:48vw}
+  .rideBtn{width:86px;padding:6px 3px 6px;border-radius:12px}
+  .rideBtn .em{font-size:19px;display:inline-block;margin-right:3px;vertical-align:-3px}
+  .rideBtn .nm{font-size:12px;display:inline}
+  .rideBtn .ds{display:none}
+  #outfitRow{margin-top:2px;gap:8px}
+  .outfitDot{width:24px;height:24px}
+  #btnStart{margin-top:4px;padding:10px 40px;font-size:17px}
+  #startTips{display:none}
+  #advBox{grid-area:auto}
+  #advToggle{display:block;margin-top:6px;padding:6px 14px;font-size:11.5px}
+  #advBox:not(.open) .sMisc{display:none}
+  #advBox.open .sMisc{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:45;width:min(640px,90vw);max-height:86vh;overflow-y:auto;
+    padding:12px 14px;border-radius:18px;background:rgba(8,17,34,.96);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  #advBox.open #advToggle{position:fixed;right:calc(12px + var(--safe-r));top:calc(10px + var(--safe-t));z-index:46;border-color:var(--c1)}
+  .pillBtn{padding:7px 14px;font-size:12.5px}
+  .optBtn{padding:6px 11px;font-size:12px;border-radius:9px}
+  .sMisc{gap:2px}
+  #padHint{display:none}
+  #prompt{bottom:calc(58px + var(--safe-b))}
+  #hudTL{gap:3px}
+  #miniWrap,#mini{width:84px;height:84px}
+  #fpsPanel{min-width:132px;padding:4px 8px}
+  #fpsNum{font-size:22px} #fpsGraph{width:132px;height:16px}
+  #scoreBox{top:calc(68px + var(--safe-t));min-width:132px}
+  #scoreNum{font-size:17px}
+  #speedBox{padding:3px 9px 5px;min-width:108px}
+  #spdNum{font-size:30px}
+  #altTxt{display:none}
+  #bJump{width:82px;height:82px;right:calc(12px + var(--safe-r));bottom:calc(14px + var(--safe-b))}
+  #bGrab{width:54px;height:54px;right:calc(102px + var(--safe-r));bottom:calc(12px + var(--safe-b))}
+  #bBoost{right:calc(170px + var(--safe-r));bottom:calc(12px + var(--safe-b));width:72px;height:50px}
+  #bFlip{width:54px;height:54px;right:calc(110px + var(--safe-r));bottom:calc(78px + var(--safe-b))}
+  #bSpinL{width:48px;height:48px;right:calc(104px + var(--safe-r));bottom:calc(142px + var(--safe-b))}
+  #bSpinR{width:48px;height:48px;right:calc(42px + var(--safe-r));bottom:calc(106px + var(--safe-b))}
+  #bBoardFlip{width:46px;height:46px;right:calc(40px + var(--safe-r));bottom:calc(164px + var(--safe-b))}
+  #bInteract{right:calc(12px + var(--safe-r));bottom:calc(106px + var(--safe-b));height:38px;padding:0 13px;font-size:12.5px}
+  #toast{top:22%;font-size:13px;padding:6px 14px}
+  #missionBar{top:calc(42px + var(--safe-t))}
+}
+@media (max-height:400px) and (orientation:landscape){
+  #fpsGraph{display:none}
+  #fpsPanel{min-width:0}
+  #scoreBox{top:calc(56px + var(--safe-t))}
+  #miniWrap,#mini{width:70px;height:70px}
+  #bSpinL{bottom:calc(124px + var(--safe-b))}
+  #bBoardFlip{bottom:calc(140px + var(--safe-b))}
+  #bInteract{bottom:calc(96px + var(--safe-b))}
+}
+
+/* ================= 墨水屏模式：黑白 · 高对比 · 无残影 ================= */
+html.ink body{background:#fff!important}
+html.ink #gl{background:#fff!important;filter:grayscale(1) contrast(1.9) brightness(1.14)}
+html.ink *,html.ink *::before,html.ink *::after{transition:none!important;animation:none!important;text-shadow:none!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html.ink #hud,html.ink #start,html.ink #pause,html.ink #loader{filter:grayscale(1) contrast(1.18)}
+html.ink #fpsGraph,html.ink #mini,html.ink .outfitDot{filter:grayscale(1) contrast(2.4) brightness(1.1)}
+/* 面板：纯白底 + 粗黑边 + 黑字 */
+html.ink #fpsPanel,html.ink #scoreBox,html.ink #speedBox,html.ink #brandChip,html.ink .miniChip,html.ink #prompt,html.ink #missionBar,html.ink #toast,html.ink #bPause,html.ink #pauseCard,html.ink #advBox.open .sMisc,html.ink .glass,html.ink #miniWrap{background:#fff!important;border:2px solid #000!important;color:#000!important;border-radius:10px!important}
+html.ink #fpsPanel *,html.ink #scoreBox *,html.ink #speedBox *,html.ink #brandChip *,html.ink .miniChip,html.ink #prompt,html.ink #missionBar *,html.ink #toast,html.ink #bPause,html.ink #pauseCard *,html.ink #miniN{color:#000!important;-webkit-text-fill-color:#000!important}
+html.ink #prompt b{color:#000!important;text-decoration:underline}
+html.ink #missionQuit{background:#000!important;color:#fff!important;border-radius:50%!important}
+html.ink #spdNum,html.ink #start .logo-cn,html.ink #loader .lLogo{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;color:#000!important;-webkit-text-fill-color:#000!important;filter:none!important}
+html.ink #spdFill,html.ink #comboFill,html.ink #boostFill,html.ink #loaderFill{background:#000!important}
+html.ink #spdBar,html.ink #boostBar,html.ink #comboBar,html.ink #loaderBar{background:#fff!important;border:1.5px solid #000!important;height:7px!important;border-radius:0!important}
+html.ink #boostBar{height:5px!important}
+/* 加载 / 开始 / 暂停 遮罩变白纸黑字 */
+html.ink #loader{background:#fff!important}
+html.ink #loaderTxt,html.ink #loaderTip,html.ink #loader .lEn{color:#000!important;-webkit-text-fill-color:#000!important}
+html.ink #start{background:rgba(255,255,255,.93)!important}
+html.ink #start .tag,html.ink #start .secTitle,html.ink #startTips,html.ink #startCredits,html.ink #start .logo-en,html.ink .rideBtn .ds{color:#000!important;-webkit-text-fill-color:#000!important}
+html.ink #startTips b{background:#000!important;color:#fff!important}
+html.ink #pause{background:rgba(255,255,255,.96)!important}
+html.ink #pauseCard h2 small,html.ink .pSec h3,html.ink #pauseTip{color:#000!important;-webkit-text-fill-color:#000!important}
+/* 按钮：白底黑边黑字；选中/主按钮反色成黑底白字 */
+html.ink .rideBtn,html.ink .pillBtn,html.ink .optBtn,html.ink .pBtn,html.ink #btnStart,html.ink #advToggle,html.ink .tbtn,html.ink #bInteract{background:#fff!important;border:2.5px solid #000!important;color:#000!important;border-radius:10px!important}
+html.ink .rideBtn *,html.ink .pillBtn,html.ink .optBtn,html.ink .pBtn,html.ink #btnStart,html.ink #advToggle,html.ink .tbtn *,html.ink #bInteract{color:#000!important;-webkit-text-fill-color:#000!important}
+html.ink .rideBtn.on,html.ink .pillBtn.on,html.ink .optBtn.on,html.ink .pBtn.on,html.ink .tbtn.on,html.ink #bBoost.on,html.ink .pBtn.big,html.ink #btnStart,html.ink #bInteract{background:#000!important;color:#fff!important;border-color:#000!important}
+html.ink .rideBtn.on *,html.ink .pillBtn.on,html.ink .optBtn.on,html.ink .pBtn.on,html.ink .tbtn.on *,html.ink #bBoost.on *,html.ink .pBtn.big,html.ink #btnStart{color:#fff!important;-webkit-text-fill-color:#fff!important}
+html.ink #pauseCard .pBtn.on,html.ink #pauseCard .pBtn.on *,html.ink #pauseCard .pBtn.big,html.ink #pauseCard .pBtn.big *{color:#fff!important;-webkit-text-fill-color:#fff!important}
+/* 摇杆 */
+html.ink #joyBase,html.ink #joyRBase{background:rgba(255,255,255,.88)!important;border:3px solid #000!important}
+html.ink #joyKnob,html.ink #joyRKnob{background:#000!important;border:3px solid #fff!important}
+html.ink #joyTag,html.ink #joyRTag{color:#000!important;background:#fff;padding:1px 5px;border-radius:4px}
+/* 飘字 / 特效 */
+html.ink #bigPop{color:#000!important}
+html.ink .trickItem{background:#fff!important;border:2px solid #000!important;border-right:6px solid #000!important;color:#000!important}
+html.ink .trickItem small{color:#000!important}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- ================= 加载层 ================= -->
+<div id="loader">
+  <div class="lLogo">雪境狂飙</div>
+  <div class="lEn">SNOWRUSH · ALPINE OPEN WORLD</div>
+  <div id="loaderBar"><div id="loaderFill"></div></div>
+  <div id="loaderTxt">正在唤醒雪山…</div>
+  <div id="loaderTip">v3.0 电影级：高清写实材质 · 物理碰撞 · 4K / 240Hz 支持 · 建议横屏游玩</div>
+</div>
+
+<!-- ================= HUD ================= -->
+<div id="hud" class="hidden">
+  <div id="hudTL">
+    <div id="brandChip"><span>❄</span>雪境狂飙 <span style="color:#ffd23f">SNOWRUSH</span></div>
+    <div id="stateChip">
+      <div class="miniChip" id="rideChip">⛷ 双板</div>
+      <div class="miniChip" id="todChip">☀️ 正午</div>
+      <div class="miniChip" id="wxChip">🌨 小雪</div>
+      <div class="miniChip" id="crystalChip">❄ 0/12</div>
+    </div>
+    <div id="miniWrap"><canvas id="mini" width="304" height="304"></canvas><div id="miniN">N↑</div></div>
+  </div>
+
+  <div id="fpsPanel">
+    <div id="fpsTop"><div id="fpsNum">--</div><div id="fpsUnit">FPS</div></div>
+    <div id="fpsSub">-- ms</div>
+    <canvas id="fpsGraph" width="336" height="44"></canvas>
+  </div>
+
+  <div id="scoreBox">
+    <div id="scoreLbl">SCORE · 总分</div>
+    <div id="scoreNum">0</div>
+    <div id="comboRow"></div>
+    <div id="comboBar"><div id="comboFill"></div></div>
+  </div>
+
+  <div id="speedBox">
+    <div id="spdRow"><div id="spdNum">0</div><div id="spdUnit">KM/H</div></div>
+    <div id="altTxt">海拔 -- m · 落差 -- m</div>
+    <div id="spdBar"><div id="spdFill"></div></div>
+    <div id="boostBar"><div id="boostFill"></div></div>
+  </div>
+
+  <div id="missionBar" class="hidden"><span class="mt" id="misName"></span><span class="ms" id="misInfo"></span><button id="missionQuit" class="pe">✕</button></div>
+
+  <div id="trickFeed"></div>
+  <div id="bigPop"></div>
+  <div id="toast"></div>
+  <div id="prompt" class="hidden"></div>
+
+  <!-- 左半屏浮动虚拟摇杆 -->
+  <div id="padL" class="pe">
+    <div id="joyBase"><div id="joyKnob"></div><div id="joyTag">拖动：转向 · 上推加速 · 下拉刹车</div></div>
+  </div>
+
+  <!-- 右半屏第二摇杆：拖动旋转视角 -->
+  <div id="camZone" class="pe"><div id="joyRBase"><div id="joyRKnob"></div><div id="joyRTag">第二摇杆：拖动转动视角</div></div></div>
+
+  <!-- 右侧动作按钮 -->
+  <div id="padR">
+    <button class="tbtn" id="bJump"><span class="ic">⬆</span><span>按住蓄力跳</span></button>
+    <button class="tbtn" id="bSpinL"><span class="ic">↺</span><span>左转体</span></button>
+    <button class="tbtn" id="bSpinR"><span class="ic">↻</span><span>右转体</span></button>
+    <button class="tbtn" id="bFlip"><span class="ic">🤸</span><span>空翻</span></button>
+    <button class="tbtn" id="bGrab"><span class="ic">✊</span><span>抓板</span></button>
+    <button class="tbtn" id="bBoost"><span class="ic">⚡</span><span>加速</span></button>
+    <button class="tbtn" id="bBoardFlip"><span class="ic">🛹</span><span>翻板</span></button>
+    <button class="tbtn" id="bInteract"><span id="bInteractTxt">🚡 缆车</span></button>
+  </div>
+
+  <button id="bPause" class="pe" aria-label="暂停">⏸</button>
+</div>
+
+<!-- ================= 开始界面 ================= -->
+<div id="start" class="hidden">
+  <div class="sLogo">
+    <div class="logo"><div class="logo-cn">雪境狂飙</div><div class="logo-en">SNOWRUSH</div></div>
+    <div class="tag">电影级写实开放雪山 · 高清材质 · 物理碰撞 · 单板 / 双板 / 雪橇 / 滑板 / 雪地摩托 · 4K 240Hz</div>
+  </div>
+  <div class="sRide">
+    <div class="secTitle">选择你的雪具 / 载具</div>
+    <div id="rideRow"></div>
+    <div class="sHalf"><div class="secTitle">地图 / 极限运动</div><div id="mapRow"></div></div>
+    <div class="sHalf"><div class="secTitle">雪服配色</div><div id="outfitRow"></div></div>
+  </div>
+  <div id="advBox" class="sAdv">
+    <button id="advToggle" class="pe">⚙ 出生点 / 画质 / 帧率设置</button>
+    <div class="sMisc">
+      <div class="sHalf"><div class="secTitle">出生点</div><div id="spawnRow"></div></div>
+      <div class="sHalf"><div class="secTitle">画质与帧率</div><div id="optRow"></div></div>
+    </div>
+  </div>
+  <div class="sGo">
+    <button id="btnStart">开始滑行 ▶</button>
+    <div id="startTips">
+      <span id="kbdTips"><b>A</b><b>D</b> 转弯 · <b>W</b> 压低加速/蹬雪/油门 · <b>S</b> 刹车 · <b>Shift</b> 氮气加速 · <b>空格</b> 按住蓄力跳 · <b>Q</b><b>E</b> 转体 · <b>Z</b> 空翻 · <b>C</b> 抓板 · <b>B</b> 翻板 · <b>F</b> 缆车/上车 · <b>V</b> 视角 · <b>T</b> 时段 · <b>Y</b> 天气 · <b>R</b> 回出生点 · <b>Esc</b> 暂停</span>
+      <span id="touchTips">📱 横屏游玩：左半屏按住拖动 = 第一摇杆转向（上推压低 / 下拉刹车）· 右半屏空白处按住拖动 = 第二摇杆转视角（松手自动回正）· ⚡加速键 = 按住氮气冲刺 · 右下大按钮 = 蓄力跳 · ↺ ↻ 转体、🤸 空翻、✊ 抓板 · 画质可选「低配」档</span>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 暂停菜单 ================= -->
+<div id="pause" class="hidden">
+  <div id="pauseCard">
+    <h2>⏸ 暂停 <small>PAUSED</small></h2>
+    <div class="pSec">
+      <h3>挑战任务</h3>
+      <div class="pRow" id="misRow"></div>
+    </div>
+    <div class="pSec">
+      <h3>地图 / 极限运动</h3>
+      <div class="pRow" id="pMapRow"></div>
+    </div>
+    <div class="pSec">
+      <h3>雪具 / 载具</h3>
+      <div class="pRow" id="pRideRow"></div>
+    </div>
+    <div class="pSec">
+      <h3>时段 / 天气 / 视角</h3>
+      <div class="pRow" id="pEnvRow"></div>
+    </div>
+    <div class="pSec">
+      <h3>画质 / 帧率显示</h3>
+      <div class="pRow" id="pQualRow"></div>
+      <div class="pRow" id="pFpsRow" style="margin-top:8px"></div>
+    </div>
+    <div class="pRow" style="margin-top:16px">
+      <button class="pBtn big" id="btnResume">继续滑行</button>
+      <button class="pBtn" id="btnRespawn">回出生点</button>
+      <button class="pBtn" id="btnRestart">重新出发</button>
+      <button class="pBtn" id="btnTitle">返回标题</button>
+    </div>
+    <div id="pauseTip">最佳成绩：<span id="bestTxt">—</span></div>
+  </div>
+</div>
+
+<script>/*__THREE__*/</script>
+<script>/*__GAME__*/</script>
+</body>
+</html>
