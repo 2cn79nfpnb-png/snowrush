@@ -12,8 +12,8 @@ const P = {
   lastTrick: '', lastTrickT: 0,
   model: null, modelRide: null, modelOutfit: -1,
   climbE: 1, climbCd: 0, climbT: 0, climbPhase: 0, climbDone: false, vyJump: 0,
-  wsFly: false, wsPitch: 0, wsRoll: 0, wsT: 0, wsLanded: false, wsRing: 0,
-  pgPhase: 'ground', pgSpeed: 0, pgRoll: 0, pgPitch: 0, pgClimb: 0, pgT: 0, pgRing: 0, pgSeat: 0,
+  wsFly: false, wsPitch: 0, wsRoll: 0, wsT: 0, wsLanded: false,
+  pgPhase: 'ground', pgSpeed: 0, pgRoll: 0, pgPitch: 0, pgClimb: 0, pgT: 0, pgSeat: 0,
 };
 
 /* ---------------- 材质与基础几何缓存 ---------------- */

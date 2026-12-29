@@ -1,7 +1,7 @@
 /* =====================================================================
  * 雪境狂飙 SNOWRUSH — 05h 自由飞行大地图「云顶之上 · Free Flight」
  *   复用滑翔伞的伞翼 / 物理 / 热气流，但没有固定航线：
- *   · 13 个地标（金色光环 + 冲天光柱）：飞近即发现 +300，全部发现再 +2000
+ *   · 13 个地标（浮空金色水晶 + 冲天光柱）：飞近即发现 +300，全部发现再 +2000
  *   · 12 根热气流柱沿山谷 / 峰顶分布，想去哪就去哪
  *   · 3 只热气球点缀天空
  * ===================================================================== */
@@ -60,6 +60,26 @@ const _FREE_LM = [
   { n: '东谷索道站', ic: '🚠', x: 700, z: -225, alt: 60, r: 48 },
   { n: '东岭雪峰', ic: '⛰', x: 820, z: -600, alt: 62, r: 52 },
 ];
+
+/* 热气流粒子/光柱共用贴图（懒创建，草原/森林的热气流柱也用它） */
+let _thDotTex = null, _thColTex = null;
+function getThermalTex() {
+  if (!_thDotTex) {
+    const dotCv = document.createElement('canvas'); dotCv.width = dotCv.height = 32;
+    const dc = dotCv.getContext('2d'); const gr = dc.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(235,248,255,.75)'); gr.addColorStop(1, 'rgba(220,240,255,0)');
+    dc.fillStyle = gr; dc.fillRect(0, 0, 32, 32);
+    _thDotTex = new THREE.CanvasTexture(dotCv);
+    const colCv = document.createElement('canvas'); colCv.width = 4; colCv.height = 128;
+    const cc = colCv.getContext('2d'); const lg = cc.createLinearGradient(0, 0, 0, 128);
+    lg.addColorStop(0, 'rgba(90,190,255,0)'); lg.addColorStop(0.25, 'rgba(90,190,255,0.10)');
+    lg.addColorStop(0.78, 'rgba(110,205,255,0.30)'); lg.addColorStop(1, 'rgba(150,225,255,0.58)');
+    cc.clearRect(0, 0, 4, 128); cc.fillStyle = lg; cc.fillRect(0, 0, 4, 128);
+    _thColTex = new THREE.CanvasTexture(colCv);
+  }
+  return { dotTex: _thDotTex, colTex: _thColTex };
+}
+window.getThermalTex = getThermalTex;
 
 function _freeThermal(def, dotTex, colTex, parent) {
   const bot = terrainH(def.x, def.z) + 10;
@@ -125,15 +145,15 @@ function buildFreeflyZone(scene) {
   const thermals = [];
   for (const def of _FREE_TH) thermals.push(_freeThermal(def, dotTex, colTex, g));
 
-  // 13 个地标：光环（横置）+ 冲天光柱
-  const ringGeo = new THREE.TorusGeometry(15, 0.85, 8, 44);
+  // 13 个地标：浮空金色水晶 + 冲天光柱（v3.2：不再是圆环——没有穿环玩法，地标只是探索发现点）
+  const ringGeo = new THREE.OctahedronGeometry(4.2, 0);
   const landmarks = [];
   _FREE_LM.forEach((d, i) => {
     const gy = terrainH(d.x, d.z);
     const y = gy + d.alt;
     const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd23f });
     const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = Math.PI / 2;
+    ring.scale.set(1, 1.7, 1);
     ring.position.set(d.x, y, d.z);
     g.add(ring);
     const h = Math.max(120, (y + 150) - gy);
@@ -160,7 +180,7 @@ function buildFreeflyZone(scene) {
   W.free = { g, landmarks, thermals, balloons, found: 0 };
 }
 
-/* 地图切换时：显示/隐藏 自由飞行 或 穿环航线 的物体，并切换当前生效的热气流列表 */
+/* 地图切换时：显示/隐藏 自由飞行 或 滑翔伞图 的物体，并切换当前生效的热气流列表 */
 function syncSportMapMode() {
   const pg = W.pg; if (!pg) return;
   const ff = G.map === 'freefly';
@@ -207,5 +227,9 @@ function updateFreefly(dt) {
   for (const b of fr.balloons) {
     b.g.position.y = b.y + Math.sin(t * 0.45 + b.ph) * 2.6;
     b.g.rotation.y = t * 0.06 + b.ph;
+  }
+  // 地标水晶缓慢自转 + 上下浮动
+  for (const lm of fr.landmarks) {
+    if (lm.ring) { lm.ring.rotation.y = t * 0.7 + lm.x * 0.01; lm.ring.position.y = lm.y + Math.sin(t * 1.1 + lm.x * 0.02) * 1.6; }
   }
 }

@@ -10,8 +10,8 @@ cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/home/user/android-sdk}}"
 BT="${ANDROID_BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
 AJ="${ANDROID_JAR:-$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)}"
-VERNAME="${VERSION_NAME:-3.1.0}"
-VERCODE="${VERSION_CODE:-16}"
+VERNAME="${VERSION_NAME:-3.2.0}"
+VERCODE="${VERSION_CODE:-17}"
 OUT="../dist/极限运动模拟器-XTREME-v${VERNAME}-build${VERCODE}.apk"
 
 [ -x "$BT/aapt" ] || { echo "找不到 aapt，请设置 ANDROID_HOME 或 ANDROID_BUILD_TOOLS（当前：$BT）"; exit 1; }

@@ -71,7 +71,52 @@ function isWaterAt(x, z, biome) {
 }
 
 /* ---------------- 运行数据 ---------------- */
-const BIOME = { built: {}, terrain: {}, water: {}, objs: {}, trees: {}, items: {}, bigCount: 0 };
+const BIOME = { built: {}, terrain: {}, water: {}, objs: {}, trees: {}, items: {}, thermals: {}, bigCount: 0 };
+/* 草原 / 森林的热气流柱（位置 x,z；h = 柱高；lift = 核心上升 m/s）——给滑翔伞爬升用 */
+const BIOME_TH = {
+  grass: [
+    { x: 37, z: 318, r: 42, lift: 4.8, h: 250 },      // 镜月湖跳水崖上空
+    { x: 37, z: 392, r: 46, lift: 4.2, h: 210 },      // 湖面上空
+    { x: 20, z: 980, r: 36, lift: 4.0, h: 160 },      // 牧场营地
+    { x: -180, z: 560, r: 40, lift: 4.2, h: 190 },    // 花海
+    { x: -520, z: -380, r: 44, lift: 5.2, h: 280 },   // 风车山
+    { x: 500, z: -120, r: 40, lift: 4.4, h: 220 },    // 巨石阵
+  ],
+  forest: [
+    { x: -140, z: 296, r: 42, lift: 4.8, h: 250 },    // 瀑布崖上空
+    { x: -300, z: 300, r: 46, lift: 4.2, h: 220 },    // 林中湖上空
+    { x: 40, z: 900, r: 36, lift: 4.0, h: 160 },      // 林间营地
+    { x: 430, z: -330, r: 44, lift: 5.0, h: 270 },    // 古树王高地
+    { x: 250, z: -650, r: 44, lift: 5.2, h: 290 },    // 瞭望山
+  ],
+};
+function buildBiomeThermals(biome) {
+  const defs = BIOME_TH[biome]; if (!defs || !defs.length) return null;
+  const tex = (typeof getThermalTex === 'function') ? getThermalTex() : null; if (!tex) return null;
+  const tf = terrainFnOf(biome);
+  const g = new THREE.Group(); W.scene.add(g);
+  const list = [];
+  for (const d of defs) {
+    const top = tf(d.x, d.z) + 10 + d.h;
+    list.push(_freeThermal({ x: d.x, z: d.z, r: d.r, lift: d.lift, top }, tex.dotTex, tex.colTex, g));
+  }
+  BIOME.thermals[biome] = list;
+  return g;
+}
+/* 本地图热气流抬升（滑翔伞用；草原/森林） */
+function biomeLiftAt(b, x, z, y) {
+  const list = BIOME.thermals[b]; let lift = 0; if (!list) return 0;
+  for (const th of list) {
+    const d = Math.hypot(x - th.x, z - th.z);
+    if (d < th.r * 1.06) {
+      const core = smoothstep(th.r * 1.04, th.r * 0.45, d);
+      const hf = 1 - smoothstep(th.top - 28, th.top + 4, y);
+      const l = th.lift * core * Math.max(0, hf);
+      if (l > lift) lift = l;
+    }
+  }
+  return lift;
+}
 const FTREES = { list: [] };   // 正在倒下 / 已倒下的树
 
 /* ---------------- 地形网格（草地着色器） ---------------- */
@@ -426,6 +471,8 @@ function buildBiomeFlora(biome) {
 const ITEM_DEFS = {
   bike: { ic: '🚲', name: '自行车', kind: 'ride', ride: 'bike' },
   moto: { ic: '🏍', name: '越野摩托', kind: 'ride', ride: 'moto' },
+  jeep: { ic: '🚙', name: '越野吉普', kind: 'ride', ride: 'jeep' },
+  atv: { ic: '🛻', name: '全地形车', kind: 'ride', ride: 'atv' },
   sled: { ic: '🛷', name: '雪橇', kind: 'ride', ride: 'sled' },
   glider: { ic: '🛩', name: '滑翔机', kind: 'ride', ride: 'glider' },
   ws: { ic: '🪽', name: '翼装', kind: 'bag', bag: 'ws' },
@@ -440,7 +487,60 @@ function pickupTemplate(type) {
   const add = (geo, color, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, lam(color)); m.position.set(x || 0, y || 0, z || 0); if (rx) m.rotation.x = rx; if (ry) m.rotation.y = ry; if (rz) m.rotation.z = rz; m.castShadow = false; g.add(m); return m; };
   const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const C = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s || 10);
-  if (type === 'bike') {
+  // 可转车轮：Group(轴心) + 轮胎 + 轮毂 + 十字辐条，userData.wheel 标记给驾驶时转
+  const wheel = (r, w, x, y, z) => {
+    const wg = new THREE.Group(); wg.position.set(x, y, z); wg.userData.wheel = true; wg.userData.wr = r; g.add(wg);
+    const tire = new THREE.Mesh(C(r, r, w, 14), lam(0x15181d)); tire.rotation.z = Math.PI / 2; wg.add(tire);
+    const hub = new THREE.Mesh(C(r * 0.46, r * 0.46, w + 0.04, 8), lam(0xc7d0da)); hub.rotation.z = Math.PI / 2; wg.add(hub);
+    const bar = new THREE.Mesh(B(w * 0.55, r * 1.05, r * 0.30), lam(0x8a94a0)); wg.add(bar);
+    const bar2 = new THREE.Mesh(B(w * 0.55, r * 0.30, r * 1.05), lam(0x8a94a0)); wg.add(bar2);
+    return wg;
+  };
+  if (type === 'jeep') {
+    // 敞篷越野吉普：车身 + 机盖 + 挡风玻璃 + 防滚架 + 座椅 + 备胎 + 车灯 + 四个大轮
+    const body = 0x4f7a45, dark = 0x22262b, metal = 0x9aa3ad, glassc = 0xaad8f0;
+    add(B(1.90, 0.56, 3.90), body, 0, 1.02, 0);                    // 主车身
+    add(B(1.76, 0.22, 1.20), body, 0, 1.40, 1.22);                 // 引擎盖
+    add(B(1.90, 0.14, 0.26), dark, 0, 0.86, 1.98);                 // 前保险杠
+    add(B(1.90, 0.14, 0.24), dark, 0, 0.86, -1.98);                // 后保险杠
+    for (const sx of [-1, 1]) {
+      add(B(0.30, 0.16, 1.20), dark, sx * 0.94, 1.24, 1.30);       // 前轮眉
+      add(B(0.30, 0.16, 1.20), dark, sx * 0.94, 1.24, -1.30);      // 后轮眉
+      add(B(0.34, 0.22, 0.08), 0xfff2b0, sx * 0.62, 1.28, 2.0);    // 前大灯
+      add(B(0.26, 0.16, 0.06), 0xff4d3a, sx * 0.68, 1.22, -1.96);  // 尾灯
+      add(C(0.05, 0.05, 0.92, 6), dark, sx * 0.86, 2.02, 0.62);    // 防滚架前柱
+      add(C(0.05, 0.05, 0.92, 6), dark, sx * 0.86, 2.02, -1.26);   // 防滚架后柱
+      add(C(0.05, 0.05, 1.92, 6), dark, sx * 0.86, 2.50, -0.32, Math.PI / 2, 0, 0);   // 防滚架顶梁
+      add(C(0.04, 0.04, 0.72, 6), metal, sx * 0.82, 1.76, 0.62);   // 挡风框
+    }
+    add(B(1.78, 0.09, 0.09), dark, 0, 2.50, 0.62);                 // 顶横梁前
+    add(B(1.78, 0.09, 0.09), dark, 0, 2.50, -1.26);                // 顶横梁后
+    add(B(1.64, 0.64, 0.05), glassc, 0, 1.78, 0.62, -0.16, 0, 0);  // 挡风玻璃
+    add(B(1.30, 0.12, 0.62), dark, 0, 1.36, -0.10);                // 座椅坐垫
+    add(B(1.30, 0.55, 0.12), dark, 0, 1.66, -0.46);                // 座椅靠背
+    add(C(0.46, 0.46, 0.26, 14), 0x15181d, 0, 1.62, -2.04, Math.PI / 2, 0, 0);      // 尾门备胎
+    add(C(0.20, 0.20, 0.28, 8), 0xc7d0da, 0, 1.62, -2.04, Math.PI / 2, 0, 0);
+    add(B(0.36, 0.05, 0.05), 0xfff2b0, 0, 2.50, 0.62);             // 顶灯条
+    add(B(0.30, 0.16, 0.36), 0x8a6a48, 0.62, 2.60, -0.60);         // 行李卷
+    wheel(0.52, 0.38, -1.00, 0.52, 1.30); wheel(0.52, 0.38, 1.00, 0.52, 1.30);
+    wheel(0.52, 0.38, -1.00, 0.52, -1.30); wheel(0.52, 0.38, 1.00, 0.52, -1.30);
+  } else if (type === 'atv') {
+    // 全地形四轮车：红车身 + 四个宽胎 + 把手 + 货架
+    const body = 0xc23b2a, dark = 0x1d2025;
+    add(B(0.82, 0.36, 1.55), body, 0, 0.64, 0.04);
+    add(B(0.42, 0.14, 0.78), dark, 0, 0.90, -0.32);
+    add(B(0.60, 0.10, 0.75), dark, 0, 0.83, -0.92);
+    for (const sx of [-1, 1]) {
+      add(B(0.30, 0.10, 0.62), body, sx * 0.52, 0.74, 0.58);
+      add(B(0.28, 0.10, 0.58), body, sx * 0.52, 0.74, -0.64);
+    }
+    add(C(0.035, 0.035, 0.74, 6), dark, 0, 1.12, 0.50, 0, 0, Math.PI / 2);
+    add(C(0.04, 0.04, 0.42, 6), dark, 0, 0.94, 0.52, -0.35, 0, 0);
+    add(B(0.22, 0.16, 0.06), 0xfff2b0, 0, 0.88, 0.84);
+    add(B(0.76, 0.10, 0.14), dark, 0, 0.62, 0.86);
+    wheel(0.36, 0.30, -0.58, 0.36, 0.72); wheel(0.36, 0.30, 0.58, 0.36, 0.72);
+    wheel(0.36, 0.30, -0.58, 0.36, -0.72); wheel(0.36, 0.30, 0.58, 0.36, -0.72);
+  } else if (type === 'bike') {
     const R = 0.34, wg = new THREE.TorusGeometry(R, 0.032, 6, 18);
     add(wg, 0x15181d, 0, R, 0.52, 0, Math.PI / 2, 0); add(wg, 0x15181d, 0, R, -0.52, 0, Math.PI / 2, 0);
     add(C(0.03, 0.03, 0.92, 6), 0x2f8fd8, 0, R + 0.46, 0.02, 0.14, 0, 0);
@@ -498,7 +598,7 @@ function pickupTemplate(type) {
     add(C(0.035, 0.035, 0.34, 6), 0x2a2d33, 0.17, 1.98, 0, 0, 0, 0.22);
     add(new THREE.SphereGeometry(0.06, 8, 6), 0xd9b03c, 0.21, 2.14, 0);
   }
-  g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; } });   // v3.2：拾取物全部不投影（上版被这行 traverse 盖回 true 了）
   _PICK_TMPL[type] = g;
   return g;
 }
@@ -507,14 +607,19 @@ const BIOME_ITEM_SPOTS = {
   grass: [
     ['bike', 34, 972, 0.6], ['pg', 6, 992, 1.2], ['ws', 24, 322, 1.56], ['glider', -520, -380, 0.4],
     ['moto', -170, 555, 2.1], ['sled', -492, -336, 0.9], ['sword', 500, -120, 0.3],
+    ['jeep', 10, 958, 0.55], ['atv', 32, 1002, 2.4], ['jeep', 34, 334, 1.67], ['atv', -168, 545, 0.9],
+    ['atv', 480, -132, 0.5], ['jeep', -505, -365, 1.0],
   ],
   forest: [
     ['bike', 30, 905, 0.8], ['pg', 48, 890, 2.4], ['moto', 64, 874, 1.5], ['ws', 246, -660, 0.2],
     ['glider', 254, -640, 0.1], ['sword', 430, -330, 0.7], ['sled', -100, 600, 1.1], ['pg', -140, 300, -1.5],
+    ['jeep', 32, 918, 0.5], ['atv', 52, 906, 1.2], ['jeep', -140, 296, -1.55], ['atv', -162, 282, 1.0],
+    ['atv', 400, -300, 0.4], ['jeep', 232, -636, 0.6],
   ],
   snow: [
     ['bike', VILLAGE.x + 26, VILLAGE.z - 34, 0.7], ['moto', VILLAGE.x - 34, VILLAGE.z + 24, 2.2], ['sword', VILLAGE.x + 4, VILLAGE.z - 12, 0.4],
     ['sled', -24, -590, 0.4], ['pg', -40, -610, 1.2], ['ws', -38, -626, 0.2], ['glider', -72, -640, 0.4],
+    ['jeep', VILLAGE.x + 14, VILLAGE.z - 22, 0.4], ['atv', VILLAGE.x - 18, VILLAGE.z + 12, 1.8],
   ],
 };
 
@@ -573,6 +678,7 @@ function ensureBiome(biome) {
   BIOME.terrain[biome] = buildBiomeTerrainMesh(biome);
   BIOME.water[biome] = buildBiomeWaterMesh(biome);
   BIOME.objs[biome] = [buildBiomeFlora(biome)];
+  const thg = buildBiomeThermals(biome); if (thg) BIOME.objs[biome].push(thg);
   buildBigTrees(biome);
   buildBiomeItems(biome);
 }
@@ -610,3 +716,19 @@ window.B_GRASS_CLIFF = B_GRASS_CLIFF; window.B_FOREST_CLIFF = B_FOREST_CLIFF;
 window.terrainH_grass = terrainH_grass; window.terrainH_forest = terrainH_forest; window.terrainH_snow = terrainH_snow;
 window.nearestBigTree = nearestBigTree; window.spawnFallingTree = spawnFallingTree; window.updateFallingTrees = updateFallingTrees; window.hideBigTreeInstance = hideBigTreeInstance;
 window.ITEM_DEFS = ITEM_DEFS;
+window.biomeLiftAt = biomeLiftAt;
+window.updateBiomeThermals = function (dt) {
+  const list = BIOME.thermals[biomeOf(G.map)]; if (!list) return;
+  const t = G.time || 0;
+  for (const th of list) {
+    for (let i = 0; i < th.NP; i++) {
+      th.yA[i] += dt * (th.lift * 0.75 + 2.2) * th.spdA[i];
+      if (th.yA[i] > th.h) th.yA[i] -= th.h;
+      const a = th.angA[i] + t * (0.14 + 0.20 * (1 - th.radA[i] / th.r)) + th.yA[i] * 0.008;
+      th.posA[i * 3] = th.x + Math.cos(a) * th.radA[i];
+      th.posA[i * 3 + 1] = th.bot + th.yA[i];
+      th.posA[i * 3 + 2] = th.z + Math.sin(a) * th.radA[i];
+    }
+    th.pts.geometry.attributes.position.needsUpdate = true;
+  }
+};

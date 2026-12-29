@@ -104,9 +104,10 @@ function nearestFootItem(maxD) {
 function footItemActionLabel(it) { return it.kind === 'ride' ? `骑上${it.name}` : `拾取${it.name}`; }
 function useFootItem(it) {
   if (it.kind === 'ride') {
-    FW.mount = { type: it.ride, item: it, spd: it.type === 'glider' ? 14 : 0 };
+    FW.mount = { type: it.ride, item: it, spd: it.type === 'glider' ? 14 : 0, air: false, vy: 0, visPitch: 0, visRoll: 0, wheels: null };
     FW.state = 'mount';
     if (it.type === 'glider') { FW.glSpd = 14; it.mesh.rotation.order = 'YXZ'; FW.vy = 0; P.grounded = false; P.y += 0.6; HUD.toast('🛩 滑翔机起飞！A/D 转向 · 上推俯冲提速 / 下拉减速 · F 下机', '#9be6ff'); }
+    else if (it.type === 'jeep' || it.type === 'atv') HUD.toast(`${it.ic} ${it.name}发动！上推油门 / 下拉刹车 · ⚡冲刺=氮气加速 · 冲坡顶能飞起来 · F 下车（车留在原地）`, '#ffd23f');
     else HUD.toast(`${it.ic} 骑上${it.name}！A/D 转向 · 上推加速 / 下拉刹车 · F 下车（车留在原地，不能带走）`, '#ffd23f');
     if (window.sfxDing) sfxDing(700, 0.25);
     return;
@@ -145,12 +146,12 @@ function detachWingsuit() {
 function enterWingsuit() {
   FW.state = 'ws'; FW.wSpd = clamp(Math.max(22, Math.hypot(FW.gSpd || 0, FW.vy || 0) + 14), 22, 36);
   FW.wPitch = -0.06; FW.wRoll = 0;
-  HUD.toast('🪽 翼装滑翔！左右转向 · 上推俯冲加速 / 下拉拉起 · F 可立即卸掉翼装', '#9be6ff');
+  HUD.toast('🪽 翼装滑翔！上推俯冲加速 / 下拉拉起（俯冲后拉能窜升）· F 立即卸掉翼装', '#9be6ff');
   if (window.sfxWhoosh) sfxWhoosh();
 }
 function deployFootPg() {
   FW.state = 'pg'; FW.pgSpeed = clamp(Math.max(9, (FW.gSpd || 0) * 0.6 + 6), 8, 15); FW.pgRoll = 0; FW.pgPitch = 0; FW.vy = 0; P.grounded = false;
-  HUD.toast('🪂 滑翔伞展开！A/D 转向 · 上推加速 / 下拉减速 · F 收伞', '#9be6ff');
+  HUD.toast('🪂 滑翔伞展开！上推俯冲 / 下拉拉伞（冲出速度再拉能荡起来）· 朝上坡飞有坡面升力 · F 收伞', '#9be6ff');
   if (window.sfxWhoosh) sfxWhoosh();
 }
 function enterSwim(splash) {
@@ -283,6 +284,7 @@ function toggleBag() { if (G.sport !== 'foot') return; if (BAG.open) closeBag();
 /* ---------------- 更新 ---------------- */
 function updateFoot(dt) {
   if (typeof updateFallingTrees === 'function') updateFallingTrees(dt);
+  if (window.updateBiomeThermals) updateBiomeThermals(dt);
   const b = biomeOf(G.map), wd = waterDef(b);
   const steer = clamp((KEYS.left || TOUCH.left ? 1 : 0) - (KEYS.right || TOUCH.right ? 1 : 0) - (TOUCH.steerAnalog || 0), -1, 1);
   const fwdIn = !!(KEYS.tuck || TOUCH.tuck), backIn = !!(KEYS.brake || TOUCH.brake), sprint = !!(KEYS.boost || TOUCH.boost);
@@ -407,13 +409,15 @@ function updateFoot(dt) {
     }
 
     case 'ws': {
-      const pt = -0.10 - (fwdIn ? 0.40 : 0) + (backIn ? 0.46 : 0) + steer * 0.14;
-      FW.wPitch = damp(FW.wPitch, clamp(pt, -0.62, 0.34), 3.0, dt);
-      const tgt = clamp(26 + 42 * Math.sin(FW.wPitch) + (sprint ? 24 : 0), 13, 70);
-      FW.wSpd = clamp(FW.wSpd + (tgt - FW.wSpd) * 1.35 * dt, 13, 70);
+      // v3.2 气动：上推俯冲（掉高换速度），下拉拉起（速度换高度；俯冲攒速后拉能窜升）
+      const pt = -0.06 - (fwdIn ? 0.52 : 0) + (backIn ? 0.36 : 0) + steer * 0.10;
+      FW.wPitch = damp(FW.wPitch, clamp(pt, -0.64, 0.32), 4.6, dt);
+      const tgt = clamp(26 - 64 * Math.sin(FW.wPitch) + (sprint ? 20 : 0), 15, 74);
+      FW.wSpd = clamp(FW.wSpd + (tgt - FW.wSpd) * (tgt > FW.wSpd ? 1.9 : 1.25) * dt, 13, 78);
       P.yaw = wrapA(P.yaw + steer * (1.12 + FW.wSpd * 0.0045) * dt);
-      const sink = 2.0 * Math.pow(28 / FW.wSpd, 0.55);
-      FW.vy = FW.wSpd * Math.sin(FW.wPitch) - sink;
+      const sink = 1.45 * Math.pow(26 / FW.wSpd, 0.5);
+      const kL = clamp(FW.wSpd / 26, 0.35, 1.05);
+      FW.vy = clamp(FW.wSpd * Math.sin(FW.wPitch) * 0.82 * (FW.wPitch > 0 ? kL : 1) - sink, -34, 14);
       const hsp = FW.wSpd * Math.cos(FW.wPitch);
       let nx = P.x + Math.sin(P.yaw) * hsp * dt, nz = P.z + Math.cos(P.yaw) * hsp * dt;
       [nx, nz] = clampWorld(nx, nz);
@@ -423,21 +427,27 @@ function updateFoot(dt) {
       if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.55 && P.y <= wd.wy + 0.35) { P.y = wd.wy - 0.42; enterSwim(); break; }
       const gy = terrainH(P.x, P.z);
       if (P.y <= gy + 1.1) {
-        if (FW.wSpd < 28 && FW.wPitch > -0.44) { P.y = gy; FW.state = 'ground'; FW.gSpd = 0; FW.vy = 0; P.grounded = true; HUD.toast('🪽 翼装安全着陆！', '#9be6ff'); if (window.sfxThump) sfxThump(0.4); }
+        if (FW.wSpd < 34 && FW.wPitch > -0.36) { P.y = gy; FW.state = 'ground'; FW.gSpd = 0; FW.vy = 0; P.grounded = true; HUD.toast('🪽 翼装安全着陆！', '#9be6ff'); if (window.sfxThump) sfxThump(0.4); }
         else footCrash();
       }
       break;
     }
 
     case 'pg': {
-      const tgt = fwdIn ? 15.8 : (backIn ? 7.2 : 11.4);
-      FW.pgSpeed = damp(FW.pgSpeed, tgt, 1.15, dt);
+      // v3.2：上推俯冲加速（掉高快） / 下拉拉伞（速度换升力，俯冲后拉能荡起来）
+      const tgt = (fwdIn && !backIn) ? 17.5 : (backIn && !fwdIn ? 6.6 : 11.4);
+      FW.pgSpeed = damp(FW.pgSpeed, tgt, fwdIn ? 1.55 : 1.25, dt);
       const sp = FW.pgSpeed;
       const spiral = backIn && Math.abs(steer) > 0.62;
       P.yaw = wrapA(P.yaw + steer * (spiral ? 1.75 : 0.46) * dt);
-      const sink = 0.55 + sp * sp * 0.0092 + Math.abs(steer) * 0.35 + (spiral ? 11.0 : 0);
-      const lift = (b === 'snow' && typeof pgLiftAt === 'function') ? pgLiftAt(P.x, P.z, P.y) : 0;
-      FW.vy = lift - sink;
+      let sink = 0.50 + sp * sp * 0.0065 + Math.abs(steer) * 0.30 + (fwdIn && !backIn ? 1.1 : 0) + (spiral ? 11.0 : 0);
+      const flare = (backIn && !spiral) ? clamp(0.30 * (sp - 7.2), 0, 4.2) : 0;
+      // 上升力量：雪地热气流 + 草原/森林本地图热气流柱 + 坡面升力（朝上坡飞）
+      let lift = (b === 'snow' && typeof pgLiftAt === 'function') ? pgLiftAt(P.x, P.z, P.y) : 0;
+      if (typeof biomeLiftAt === 'function') lift = Math.max(lift, biomeLiftAt(b, P.x, P.z, P.y));
+      const ridge = (typeof pgRidgeLift === 'function') ? pgRidgeLift(P.x, P.z, P.yaw, sp) : 0;
+      FW.lift = lift + ridge;
+      FW.vy = lift + ridge + flare - sink;
       let nx = P.x + Math.sin(P.yaw) * sp * dt, nz = P.z + Math.cos(P.yaw) * sp * dt;
       [nx, nz] = clampWorld(nx, nz);
       P.x = nx; P.z = nz; P.y += FW.vy * dt;
@@ -456,6 +466,7 @@ function updateFoot(dt) {
     case 'mount': {
       const mt = FW.mount; if (!mt) { FW.state = 'ground'; break; }
       if (mt.type === 'glider') { updateFootGlider(dt, b, steer, fwdIn, backIn, sprint); break; }
+      if (mt.type === 'jeep' || mt.type === 'atv') { updateFootCar(dt, b, mt, steer, fwdIn, backIn, sprint); break; }
       const cfg = mt.type === 'moto' ? { vmax: 30, acc: 13, turn: 1.35, rev: -3.2, coast: 0.35 }
         : mt.type === 'sled' ? { vmax: 26, acc: 5.5, turn: 1.25, rev: -2.0, coast: 0.22 }
           : { vmax: 14.5, acc: 8, turn: 1.75, rev: -2.6, coast: 0.9 };
@@ -491,6 +502,91 @@ function updateFoot(dt) {
     }
   }
   syncFootModel(dt, steer);
+}
+
+/* ---------------- 越野吉普 / 全地形车（v3.2）：油门 · 刹车 · 氮气 · 贴合坡面 · 飞坡腾空 · 可转车轮 ---------------- */
+function updateFootCar(dt, b, mt, steer, fwdIn, backIn, sprint) {
+  const item = mt.item, wd = waterDef(b);
+  const isJeep = mt.type === 'jeep';
+  const cfg = isJeep
+    ? { vmax: 33, acc: 8.8, turn: 0.92, rev: -6.5, coast: 0.42, slopeK: 6.2, nitro: 1.30, r: 1.35 }
+    : { vmax: 25, acc: 11.5, turn: 1.55, rev: -5.5, coast: 0.60, slopeK: 5.6, nitro: 1.25, r: 0.78 };
+  let spd = mt.spd || 0;
+  const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
+  const e = 1.5;
+  const gx = (terrainH(P.x + e, P.z) - terrainH(P.x - e, P.z)) / (2 * e);
+  const gz = (terrainH(P.x, P.z + e) - terrainH(P.x, P.z - e)) / (2 * e);
+  const slopeF = gx * sy + gz * cy;          // >0 = 车头朝上坡
+  const slopeR = gx * cy - gz * sy;          // >0 = 右侧地面更高
+  const nitro = !!(sprint && fwdIn && spd > -0.5);
+  if (fwdIn) spd += cfg.acc * (nitro ? 1.55 : 1) * dt;
+  else if (backIn) { spd -= (spd > 0.6 ? cfg.acc * 1.7 : cfg.acc * 0.75) * dt; if (spd < cfg.rev) spd = cfg.rev; }
+  else spd *= Math.exp(-cfg.coast * dt);
+  spd += -slopeF * cfg.slopeK * dt;          // 上坡减速、下坡加速
+  spd = clamp(spd, cfg.rev, cfg.vmax * (nitro ? cfg.nitro : 1) + 3);
+  const spdAbs = Math.abs(spd);
+  // 转向：低速灵活、高速稳；腾空时不能转
+  if (!mt.air) {
+    const tr = cfg.turn * clamp(spdAbs / 5 + 0.18, 0, 1) * (1 - 0.42 * clamp(spdAbs / cfg.vmax, 0, 1));
+    P.yaw = wrapA(P.yaw + steer * tr * dt * (spd >= 0 ? 1 : -1));
+  }
+  let nx = P.x + Math.sin(P.yaw) * spd * dt, nz = P.z + Math.cos(P.yaw) * spd * dt;
+  [nx, nz] = clampWorld(nx, nz);
+  // 撞树：车头半径比人宽
+  const T = BIOME.trees[b];
+  if (T) for (const t of T.list) {
+    if (!t.alive) continue;
+    const dx = nx - t.x, dz = nz - t.z, d = Math.hypot(dx, dz), rr = t.r + cfg.r;
+    if (d < rr) {
+      nx = t.x + dx / (d || 1) * rr; nz = t.z + dz / (d || 1) * rr;
+      if (spdAbs > 6) { CAM.shake = Math.max(CAM.shake, 0.32); if (window.sfxThump) sfxThump(0.45); }
+      spd *= 0.25;
+    }
+  }
+  // 开进湖里（落到水面高度才算）→ 弃车游泳
+  if (wd && P.y <= wd.wy + 0.6 && Math.hypot(nx - wd.x, nz - wd.z) < wd.r * 1.32 && terrainH(nx, nz) < wd.wy - 0.95) {
+    P.x = nx; P.z = nz; footDismount(false);
+    item.mesh.position.set(P.x, wd.wy - 0.35, P.z); item.mesh.rotation.set(0, P.yaw, 0);
+    P.y = wd.wy - 0.42; enterSwim(); return;
+  }
+  const gNew = terrainH(nx, nz);
+  if (!mt.air) {
+    const yPred = P.y + (mt.vy || 0) * dt;
+    const drop = P.y - gNew;
+    // 腾空条件：① 冲上坡顶（按当前垂直速度预测已高于地面）② 冲出悬崖/陡坎（前方地面一下掉下去很多，车跟不上地面）
+    const crest = (mt.vy || 0) > 0.6 && yPred > gNew + 0.05;
+    const ledge = drop > Math.max(0.28, spdAbs * dt * 1.05);
+    if (spdAbs > 6 && (crest || ledge)) {
+      mt.air = true; P.y = Math.max(P.y, gNew + 0.01);
+      if (window.sfxWhoosh) sfxWhoosh();
+    } else {
+      P.y = gNew; mt.vy = spd * slopeF;
+    }
+  } else {
+    mt.vy -= 21 * dt; P.y += mt.vy * dt;
+    if (P.y <= gNew) {
+      const impact = Math.min(1, Math.abs(mt.vy) / 16);
+      P.y = gNew; mt.air = false; mt.vy = spd * slopeF;
+      if (impact > 0.2) { CAM.shake = Math.max(CAM.shake, 0.15 + impact * 0.4); if (window.sfxThump) sfxThump(0.25 + impact * 0.55); }
+      spd *= (1 - 0.10 * impact);
+    }
+  }
+  P.x = nx; P.z = nz;
+  mt.spd = spd; P.speed = spdAbs; P.vx = Math.sin(P.yaw) * spd; P.vz = Math.cos(P.yaw) * spd; P.grounded = !mt.air;
+  // 车身姿态：贴地时顺着坡度抬头/侧倾，腾空时随垂直速度俯仰
+  const pT = mt.air ? clamp(mt.vy * 0.022, -0.34, 0.30) : clamp(-Math.atan(slopeF) * 0.85, -0.5, 0.5);
+  const rT = mt.air ? 0 : clamp(Math.atan(slopeR) * 0.7, -0.34, 0.34);
+  mt.visPitch = damp(mt.visPitch || 0, pT, 6, dt);
+  mt.visRoll = damp(mt.visRoll || 0, rT, 6, dt);
+  item.mesh.rotation.order = 'YXZ';
+  item.mesh.position.set(P.x, P.y, P.z);
+  item.mesh.rotation.set(mt.visPitch, P.yaw, mt.visRoll);
+  // 车轮转动
+  if (!mt.wheels) { mt.wheels = []; item.mesh.traverse(o => { if (o.userData && o.userData.wheel) mt.wheels.push(o); }); }
+  for (const w of mt.wheels) w.rotation.x += (spd * dt) / (w.userData.wr || 0.5);
+  // 颠簸 / 氮气推背感
+  if (!mt.air && spdAbs > 9 && Math.random() < 0.3) CAM.shake = Math.max(CAM.shake, 0.03 + 0.06 * spdAbs / cfg.vmax);
+  if (nitro) CAM.shake = Math.max(CAM.shake, 0.08);
 }
 
 function updateFootGlider(dt, b, steer, fwdIn, backIn, sprint) {
@@ -531,8 +627,11 @@ function footCamera(dt) {
   else if (st === 'pg') { dist = 12.5; hgt = 5.0; fov = 62; lookH = 2.6; }
   else if (st === 'mount') {
     const t = FW.mount ? FW.mount.type : 'bike';
+    const tsp = Math.abs(FW.mount && FW.mount.spd || 0);
     if (t === 'glider') { dist = 10.5; hgt = 3.8; fov = 66; lookH = 1.6; }
     else if (t === 'moto') { dist = 6.2; hgt = 2.6; fov = 70; lookH = 1.5; }
+    else if (t === 'jeep') { dist = 10.2; hgt = 4.3; fov = 66 + tsp * 0.42; lookH = 2.1; }
+    else if (t === 'atv') { dist = 7.2; hgt = 3.2; fov = 68 + tsp * 0.42; lookH = 1.7; }
     else { dist = 5.4; hgt = 2.5; fov = 66; }
   } else if (st === 'climb') { dist = 5.6; hgt = 1.5; fov = 62; lookH = 2.0; }
   else if (st === 'swim') { dist = 5.0; hgt = 1.6; fov = 64; lookH = 0.9; }
@@ -551,14 +650,15 @@ function footPrompt() {
   const t = IS_TOUCH, st = FW.state;
   let prHtml = '', inter = '', interTxt = '';
   if (st === 'ws') {
-    prHtml = t ? '🪽 翼装飞行 · 左右转向 · 上推俯冲加速 / 下拉拉起' : '🪽 <b>A/D</b>转向 · <b>W</b>俯冲加速 / <b>S</b>拉起 · <b>Shift</b>加速';
+    prHtml = t ? '🪽 翼装 · 左右转向 · 上推俯冲加速 / 下拉拉起（俯冲后拉能窜升）' : '🪽 <b>A/D</b>转向 · <b>W</b>俯冲加速 / <b>S</b>拉起（俯冲后拉能窜升）· <b>Shift</b>加速';
     inter = 'ws'; interTxt = '🪽 卸掉翼装';
   } else if (st === 'pg') {
-    prHtml = t ? '🪂 滑翔中 · 左摇杆转向 · 上推加速 / 下拉减速+转向=螺旋下降' : '🪂 <b>A/D</b>转向 · <b>W</b>加速 / <b>S</b>减速 · <b>S</b>+转向=螺旋下降';
+    prHtml = t ? '🪂 滑翔中 · 摇杆转向 · 上推俯冲加速 / 下拉拉伞（冲出速度再拉能荡起来）· 朝上坡飞有升力' : '🪂 <b>A/D</b>转向 · <b>W</b>俯冲 / <b>S</b>拉伞（冲出速度再拉能荡起来）· 朝上坡飞有坡面升力 · <b>S</b>+转向=螺旋下降';
     inter = 'pg'; interTxt = '🪂 收伞';
   } else if (st === 'mount') {
     const mt = FW.mount; if (mt) {
       if (mt.type === 'glider') { prHtml = t ? '🛩 滑翔机 · 左右转向 · 上推俯冲提速 / 下拉减速' : '🛩 滑翔机 · <b>A/D</b>转向 · <b>W</b>俯冲提速 / <b>S</b>减速'; }
+      else if (mt.type === 'jeep' || mt.type === 'atv') { prHtml = t ? `${mt.item.ic} ${mt.item.name} · 摇杆转向 · 上推油门 / 下拉刹车 · ⚡氮气加速` : `${mt.item.ic} ${mt.item.name} · <b>A/D</b>转向 · <b>W</b>油门 / <b>S</b>刹车 · <b>Shift</b>氮气`; }
       else { prHtml = t ? `${mt.item.ic} ${mt.item.name} · 左摇杆转向 · 上推加速 / 下拉刹车` : `${mt.item.ic} ${mt.item.name} · <b>A/D</b>转向 · <b>W</b>加速 / <b>S</b>刹车`; }
       inter = 'dismount'; interTxt = '⤵ 下车';
     }
@@ -707,6 +807,16 @@ function syncFootModel(dt, steer) {
       r.torso.rotation.set(0.15, 0, 0); r.head.rotation.set(-0.15, 0, 0);
       r.armL.sh.rotation.set(-2.42, 0, -0.26); r.armR.sh.rotation.set(-2.42, 0, 0.26);
       r.armL.el.rotation.set(-0.28, 0, 0); r.armR.el.rotation.set(-0.28, 0, 0);
+    } else if (type === 'jeep' || type === 'atv') {
+      const jeep = type === 'jeep';
+      m.root.position.y = P.y + (jeep ? 0.86 : 0.24);
+      m.root.rotation.set((mt.visPitch || 0) * 0.7, P.yaw, (mt.visRoll || 0) * 0.7);
+      r.legL.hip.rotation.set(jeep ? -1.30 : -1.12, 0, 0.12); r.legR.hip.rotation.set(jeep ? -1.30 : -1.12, 0, -0.12);
+      r.legL.knee.rotation.set(jeep ? 1.18 : 1.22, 0, 0); r.legR.knee.rotation.set(jeep ? 1.18 : 1.22, 0, 0);
+      r.pelvis.rotation.set(0, 0, 0);
+      r.torso.rotation.set(0.14, -steer * 0.10, -steer * 0.10); r.head.rotation.set(-0.05, steer * 0.22, 0);
+      r.armL.sh.rotation.set(-1.10, 0, -0.16); r.armR.sh.rotation.set(-1.10, 0, 0.16);
+      r.armL.el.rotation.set(0.22, 0, 0); r.armR.el.rotation.set(0.22, 0, 0);
     } else if (type === 'sled') {
       m.root.rotation.set(0, P.yaw, -steer * 0.2);
       r.legL.hip.rotation.set(-1.45, 0, 0.06); r.legR.hip.rotation.set(-1.45, 0, -0.06);

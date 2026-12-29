@@ -265,7 +265,7 @@ const HUD = {
       sn.textContent = G.sport === 'climb' ? '🧗 绝壁攀岩 · 不需要载具，空手攀爬'
         : G.sport === 'wingsuit' ? '🪽 翼装峡谷 · 穿戴翼装，不需要载具'
         : pg ? (G.map === 'freefly' ? '🕊 自由飞行 · 没有航线，想去哪就去哪：金色光柱 = 地标 · 蓝色光柱 = 热气流' : '🪂 滑翔伞 · 伞翼与座袋已穿好，不需要雪具')
-        : foot ? (G.map === 'grass' ? '🌿 苍翠草原 · 徒步探索：奔跑 / 跳跃 / 爬树 / 刀剑砍树 / 游泳 / 捡载具 / 滑翔' : G.map === 'forest' ? '🌲 远古森林 · 徒步探索：奔跑 / 跳跃 / 爬树 / 刀剑砍树 / 游泳 / 捡载具 / 滑翔' : '🥾 雪山徒步 · 走出滑雪场：爬树 / 砍树 / 捡载具 / 翼装 / 滑翔伞')
+        : foot ? (G.map === 'grass' ? '🌿 苍翠草原 · 徒步探索：越野吉普 / 全地形车 / 奔跑 / 爬树 / 刀剑砍树 / 游泳 / 滑翔' : G.map === 'forest' ? '🌲 远古森林 · 徒步探索：越野吉普 / 全地形车 / 奔跑 / 爬树 / 刀剑砍树 / 游泳 / 滑翔' : '🥾 雪山徒步 · 走出滑雪场：越野车 / 爬树 / 砍树 / 翼装 / 滑翔伞')
         : sky ? '🪂 高空跳伞 · 820 米自由落体，空中按 ⬆ / 空格 开伞' : '';
     }
     const pb = $id('pRideBox'); if (pb) pb.style.display = snow ? '' : 'none';
@@ -273,11 +273,11 @@ const HUD = {
     if (tag) tag.textContent = snow
       ? '电影级写实开放雪山 · 高清材质 · 物理碰撞 · 单板 / 双板 / 雪橇 / 滑板 / 雪地摩托 / 雪圈 · 4K 240Hz'
       : G.sport === 'climb' ? '绝壁攀岩 · 110 米岩壁 · 体力与锚点 · 抓跳冲刺'
-      : G.sport === 'wingsuit' ? '翼装峡谷 · 高空俯冲 · 14 个穿环 · 追尾视角'
+      : G.sport === 'wingsuit' ? '翼装峡谷 · 高空俯冲 · 上推俯冲加速 / 下拉拉起窜升 · 自由飞'
       : G.map === 'freefly' ? '自由飞行 · 3072 m 开放雪山 · 13 个地标光柱 · 18 根热气流'
       : foot ? '极限运动模拟器 · 3000 m 开放大地图 · 电影级写实 · 爬树 / 砍树 / 游泳 / 骑行 / 翼装 / 滑翔伞'
       : sky ? '高空跳伞 · 820 m 自由落体 · 开伞滑翔 · 平地着陆'
-      : '滑翔伞 · 22 格冲压伞翼 + 伞绳吊带 · 热气流盘升 · 10 环 · 靶圈着陆';
+      : '滑翔伞 · 22 格冲压伞翼 + 伞绳吊带 · 热气流盘升 · 俯冲拉伞荡起来 · 坡面升力';
     const setTxt = (id, ic, lb) => {
       const el = $id(id); if (!el) return;
       const i = el.querySelector('.ic'), s2 = el.querySelector('span:last-child');
@@ -549,28 +549,31 @@ const HUD = {
     { const rct = sportChipText(); if (this._rc !== rct) { this._rc = rct; $id('rideChip').textContent = rct; } }
     if ($id('boostFill')) $id('boostFill').style.width = (clamp(P.boostE, 0, 1) * 100).toFixed(0) + '%';
     if (G.sport === 'climb' && W.climb) $id('altTxt').textContent = `高度 ${Math.max(0, Math.round(P.y - W.climb.baseY))} / ${Math.round(W.climb.topY - W.climb.baseY)} m · 体力 ${Math.round(clamp(P.climbE, 0, 1) * 100)}%`;
-    else if (G.sport === 'wingsuit') $id('altTxt').textContent = `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · 穿环 ${P.wsRing || 0}/${(W.wsRings || []).length}`;
+    else if (G.sport === 'wingsuit') $id('altTxt').textContent = `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · 升降 ${(P.vy || 0) >= 0 ? '▲ +' : '▼ '}${(P.vy || 0).toFixed(1)} m/s · ${Math.round((P.speed || 0) * 3.6)} km/h`;
     else if (G.sport === 'foot' && window.FW) {
       const stn = { ground: '🚶 步行', air: '🦘 腾空', climb: '🧗 爬树', swim: '🏊 游泳', ws: '🪽 翼装滑翔', pg: '🪂 滑翔伞', mount: FW.mount ? FW.mount.item.ic + ' ' + FW.mount.item.name : '骑行' }[FW.state] || '';
       const bag = '🎒' + (FW.inv.ws ? '🪽' : '') + (FW.inv.pg ? '🪂' : '') + (FW.inv.sword ? '⚔' : '') + '🗡';
-      $id('altTxt').textContent = `海拔 ${Math.round(1180 + P.y)} m · ${Math.round((P.speed || 0) * 3.6)} km/h · ${stn} · ${bag}`;
+      const vTxt = (FW.state === 'ws' || FW.state === 'pg') ? ` · 升降 ${(FW.vy || 0) >= 0 ? '▲ +' : '▼ '}${(FW.vy || 0).toFixed(1)} m/s` : '';
+      $id('altTxt').textContent = `海拔 ${Math.round(1180 + P.y)} m · ${Math.round((P.speed || 0) * 3.6)} km/h${vTxt} · ${stn} · ${bag}`;
     }
     else if (G.sport === 'skydive' && window.SKY) {
       const agl = Math.max(0, Math.round(P.y - terrainH(P.x, P.z)));
       $id('altTxt').textContent = `离地 ${agl} m · ${Math.round((P.speed || 0) * 3.6)} km/h · ${SKY.phase === 'free' ? '自由落体 · ⬆/空格 开伞' : '伞降滑翔'}`;
     }
     else if (G.sport === 'paraglide') {
-      const nR = W.pg ? W.pg.rings.length : 10, cl = P.pgClimb || 0;
+      const cl = P.pgClimb || 0, vz = P.vy || 0;
       const sp2 = (P.pgSpiralT || 0) > 0.45;
+      const air = sp2 ? '🌀 螺旋下降' : cl > 0.4 ? `🌬 上升气流 +${cl.toFixed(1)} m/s` : '气流 —';
+      const vTxt = P.pgPhase === 'fly' ? ` · 升降 ${vz >= 0 ? '▲ +' : '▼ '}${vz.toFixed(1)} m/s` : '';
       if (G.map === 'freefly') {
         const nL = W.free ? W.free.landmarks.length : 13, fnd = P.pgLm || 0;
         $id('altTxt').textContent = P.pgPhase === 'fly'
-          ? `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · ${sp2 ? '🌀 螺旋下降' : cl > 0.3 ? '热气流 +' + cl.toFixed(1) + ' m/s' : '气流 —'} · 地标 ${fnd}/${nL}`
+          ? `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · ${air}${vTxt} · 地标 ${fnd}/${nL}`
           : `起飞场 海拔 ${Math.round(1180 + P.y)} m · 地标 ${fnd}/${nL}`;
       } else {
         $id('altTxt').textContent = P.pgPhase === 'fly'
-          ? `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · ${sp2 ? '🌀 螺旋下降' : cl > 0.3 ? '热气流 +' + cl.toFixed(1) + ' m/s' : '气流 —'} · 穿环 ${P.pgRing || 0}/${nR}`
-          : `起飞场 海拔 ${Math.round(1180 + P.y)} m · 穿环 ${P.pgRing || 0}/${nR}`;
+          ? `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · ${air}${vTxt}`
+          : `起飞场 海拔 ${Math.round(1180 + P.y)} m · 靶圈 230 m`;
       }
     }
     else $id('altTxt').textContent = `海拔 ${Math.round(1180 + P.y)} m · 落差 ${Math.max(0, Math.round(P.y - 7))} m`;
@@ -597,11 +600,11 @@ const HUD = {
     if (G.sport === 'climb') {
       prHtml = touch ? '🧗 左摇杆移动 · <b>⬆</b>抓跳 · ⚡冲刺（耗体力）· 每 22m 一个锚点' : '🧗 <b>A/D</b>横移 · <b>W/S</b>上下 · <b>空格</b>抓跳 · <b>Shift</b>冲刺';
     } else if (G.sport === 'wingsuit') {
-      prHtml = P.wsFly ? (touch ? '🪽 左右转向 · 上推拉起 / 下拉俯冲 · 穿金环加分' : '🪽 <b>A/D</b>转向 · <b>W</b>拉起 / <b>S</b>俯冲 · <b>Shift</b>加速')
+      prHtml = P.wsFly ? (touch ? '🪽 左右转向 · 上推俯冲加速 / 下拉拉起（俯冲后拉能窜升）' : '🪽 <b>A/D</b>转向 · <b>W</b>俯冲加速 / <b>S</b>拉起（俯冲后拉能窜升）· <b>Shift</b>加速')
         : (touch ? '🪽 点右下 <b>⬆</b> 蓄力跳按钮起飞' : '🪽 按 <b>空格</b> 起飞，开始翼装飞行');
     } else if (G.sport === 'paraglide') {
-      if (P.pgPhase === 'fly') prHtml = touch ? '🪂 左摇杆转向 · 上推速度杆 / 下拉双刹 · 蓝柱=热气流盘旋爬升 · 双刹+同侧=螺旋下降'
-        : '🪂 <b>A/D</b> 转向 · <b>W</b> 速度杆 / <b>S</b> 双刹 · 蓝柱=热气流盘旋爬升 · <b>S</b>+转向=螺旋下降';
+      if (P.pgPhase === 'fly') prHtml = touch ? '🪂 摇杆转向 · 上推俯冲加速 / 下拉拉伞（冲出速度再拉能荡起来）· 朝上坡飞有坡面升力 · 蓝柱=热气流'
+        : '🪂 <b>A/D</b> 转向 · <b>W</b> 俯冲 / <b>S</b> 拉伞（冲出速度再拉能荡起来）· 朝上坡飞有坡面升力 · 蓝柱=热气流';
       else if (P.pgPhase === 'run') prHtml = '🏃 助跑拉伞中…';
       else prHtml = touch ? '🪂 点右下 <b>🪂 起飞</b> 按钮助跑起飞' : '🪂 按 <b>空格</b> 助跑起飞（伞翼已经撑在头顶）';
     } else if (G.sport === 'foot' && window.footPrompt) {
