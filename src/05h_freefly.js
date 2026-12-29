@@ -3,8 +3,24 @@
  *   复用滑翔伞的伞翼 / 物理 / 热气流，但没有固定航线：
  *   · 13 个地标（金色光环 + 冲天光柱）：飞近即发现 +300，全部发现再 +2000
  *   · 12 根热气流柱沿山谷 / 峰顶分布，想去哪就去哪
- *   · 3 只热气球点缀天空；4 位 AI 伞友陪飞（见 05g_ai.js）
+ *   · 3 只热气球点缀天空
  * ===================================================================== */
+
+
+/* 热气流抬升（滑翔伞 / 跳伞伞降共用） */
+function pgLiftAt(x, z, y) {
+  const pg = W.pg; let lift = 0; if (!pg) return 0;
+  for (const th of pg.thermals) {
+    const d = Math.hypot(x - th.x, z - th.z);
+    if (d < th.r * 1.06) {
+      const core = smoothstep(th.r * 1.04, th.r * 0.45, d);
+      const hf = 1 - smoothstep(th.top - 28, th.top + 4, y);
+      const l = th.lift * core * Math.max(0, hf);
+      if (l > lift) lift = l;
+    }
+  }
+  return lift;
+}
 
 /* 热气流：环绕起飞台 3 根 + 沿山谷 / 峰顶 / 高原 / 低地共 18 根（柱顶 1170，比北境高原还高 380 m，爬一次能横跨全图） */
 const _FREE_TH = [

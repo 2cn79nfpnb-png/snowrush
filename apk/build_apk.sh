@@ -1,5 +1,5 @@
 #!/bin/bash
-# 雪境狂飙 SnowRush — 极简安卓打包（aapt + javac/ecj + d8 + zipalign + apksigner，不需要 Gradle）
+# 极限运动模拟器 XTREME（SnowRush v3）— 极简安卓打包（aapt + javac/ecj + d8 + zipalign + apksigner，不需要 Gradle）
 # 用法：
 #   cp ../dist/index.html assets/index.html
 #   ANDROID_HOME=/path/to/android-sdk ./build_apk.sh
@@ -10,9 +10,9 @@ cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/home/user/android-sdk}}"
 BT="${ANDROID_BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
 AJ="${ANDROID_JAR:-$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)}"
-VERNAME="${VERSION_NAME:-1.7.0}"
-VERCODE="${VERSION_CODE:-11}"
-OUT="../dist/雪境狂飙-SnowRush-v${VERNAME}-build${VERCODE}.apk"
+VERNAME="${VERSION_NAME:-3.0.0}"
+VERCODE="${VERSION_CODE:-15}"
+OUT="../dist/极限运动模拟器-XTREME-v${VERNAME}-build${VERCODE}.apk"
 
 [ -x "$BT/aapt" ] || { echo "找不到 aapt，请设置 ANDROID_HOME 或 ANDROID_BUILD_TOOLS（当前：$BT）"; exit 1; }
 [ -f "$AJ" ]      || { echo "找不到 android.jar，请设置 ANDROID_JAR（当前：$AJ）"; exit 1; }

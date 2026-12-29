@@ -1,0 +1,736 @@
+/* =====================================================================
+ * 极限运动模拟器 XTREME — 05i 徒步探索模式（foot）
+ *   跑步 / 冲刺 / 跳跃 / 爬树 / 游泳 / 跳水 / 刀剑劈砍大树 / 捡骑载具 /
+ *   翼装（飞行中可立即卸掉）/ 滑翔伞（空中开伞）/ 背包 / 传送
+ *   规则：只有 翼装、滑雪板、滑翔伞、武器 能放进背包；
+ *        自行车 / 摩托 / 雪橇 / 滑翔机 只能骑上，下车留在原地，不能带走。
+ * ===================================================================== */
+
+const FW = {
+  state: 'ground',          // ground | air | climb | swim | ws | pg | mount
+  vy: 0, airT: 0, gSpd: 0, climbT: 0, _safeT: 0,
+  tree: null, mount: null,
+  swing: 0, swingCd: 0, swingDir: 1,
+  wornWs: false,
+  inv: { ws: false, pg: false, board: true, knife: true, sword: false },
+  weapon: 'knife',          // knife | sword
+  wRoll: 0, wPitch: 0, wSpd: 0,
+  pgSpeed: 0, pgRoll: 0, pgPitch: 0,
+  diveT: 0, swimSpd: 0, glSpd: 0, glRoll: 0,
+  swordG: null, lastSafe: { x: 0, z: 0 },
+};
+const BAG = { open: false };
+
+function clampWorld(nx, nz) {
+  const lim = WORLD - 70;
+  return [clamp(nx, -lim, lim), clamp(nz, -lim, lim)];
+}
+
+/* ---------------- 放置 ---------------- */
+function footPlaceAt(x, z, yaw) {
+  const b = biomeOf(G.map);
+  if (x === undefined) {
+    if (b === 'grass') { x = B_GRASS_SPAWN.x; z = B_GRASS_SPAWN.z; yaw = B_GRASS_SPAWN.yaw; }
+    else if (b === 'forest') { x = B_FOREST_SPAWN.x; z = B_FOREST_SPAWN.z; yaw = B_FOREST_SPAWN.yaw; }
+    else { x = VILLAGE.x - 60; z = VILLAGE.z - 40; yaw = Math.PI; }
+  }
+  if (FW.mount) footDismount(false);
+  FW.state = 'ground'; FW.tree = null; FW.vy = 0; FW.airT = 0; FW.gSpd = 0; FW.diveT = 0; FW.swimSpd = 0;
+  FW.wRoll = FW.wPitch = 0; FW.pgRoll = FW.pgPitch = 0; FW.pgSpeed = 0;
+  P.x = x; P.z = z; P.y = terrainH(x, z) + 0.05; P.yaw = yaw;
+  P.vx = P.vz = P.vy = 0; P.speed = 0; P.grounded = true;
+  FW.lastSafe.x = x; FW.lastSafe.z = z;
+  CAM.lookYaw = 0; CAM.lookPitch = 0;
+  if (P.model) { P.model.root.visible = true; P.model.root.position.set(P.x, P.y, P.z); P.model.root.rotation.order = 'YXZ'; P.model.root.rotation.set(0, P.yaw, 0); }
+  if (typeof W !== 'undefined' && W && W.camera) {
+    const a = P.yaw + Math.PI;
+    CAM.pos.set(P.x + Math.sin(a) * 5.2, P.y + 2.6, P.z + Math.cos(a) * 5.2);
+    CAM.look.set(P.x + Math.sin(P.yaw) * 4.2, P.y + 1.4, P.z + Math.cos(P.yaw) * 4.2);
+  }
+}
+
+/* ---------------- 视觉：刀/剑 + 伞翼 ---------------- */
+function attachFootWeapons() {
+  const r = P.model && P.model.rig; if (!r || !r.armR || !r.armR.hand) return;
+  if (FW.swordG && FW.swordG.parent === r.armR.hand) return;
+  if (FW.swordG && FW.swordG.parent) FW.swordG.parent.remove(FW.swordG);
+  const g = new THREE.Group();
+  const matBlade = new THREE.MeshStandardMaterial({ color: 0xe6eef6, roughness: 0.16, metalness: 0.95 });
+  const matGold = new THREE.MeshStandardMaterial({ color: 0xd9b03c, roughness: 0.35, metalness: 0.8 });
+  const matGrip = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.8, metalness: 0.05 });
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.60, 0.075), matBlade); blade.position.set(0, -0.52, 0.03);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 4), matBlade); tip.position.set(0, -0.89, 0.03); tip.rotation.x = Math.PI; tip.scale.set(0.45, 1, 1.35);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.18), matGold); guard.position.set(0, -0.20, 0.03);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.1, 6), matGrip); grip.position.set(0, -0.14, 0.03);
+  g.add(blade, tip, guard, grip);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  r.armR.hand.add(g);
+  FW.swordG = g;
+  footRefreshWeaponScale();
+}
+function footRefreshWeaponScale() {
+  if (!FW.swordG) return;
+  const sw = FW.weapon === 'sword';
+  FW.swordG.scale.set(sw ? 1.25 : 1, sw ? 1.5 : 1, sw ? 1.3 : 1);
+  FW.swordG.visible = true;
+}
+function applyFootVisual() {
+  if (!P.model) return;
+  P.model.root.visible = true;
+  if (P.model.gear) P.model.gear.visible = false;
+  if (P.model.rig && P.model.rig.poles) { P.model.rig.poles.l.visible = false; P.model.rig.poles.r.visible = false; }
+  P.model.stance.rotation.y = 0; P.model.stance.position.set(0, 0, 0);
+  attachFootWeapons();
+  if (W.pg && W.pg.wing) {
+    if (W.pg.wing.parent && W.pg.wing.parent !== P.model.root) W.pg.wing.parent.remove(W.pg.wing);
+    if (W.pg.wing.parent !== P.model.root) P.model.root.add(W.pg.wing);
+    W.pg.wing.visible = (FW.state === 'pg');
+    W.pg.wing.position.set(0, 5.53, 0);
+    W.pg.wing.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+  }
+}
+
+/* ---------------- 道具列表 ---------------- */
+function footItems() { const b = biomeOf(G.map); return BIOME.items[b] || []; }
+function nearestFootItem(maxD) {
+  let best = null, bd = maxD * maxD;
+  for (const it of footItems()) {
+    if (it.taken) continue;
+    const d2 = (it.x - P.x) * (it.x - P.x) + (it.z - P.z) * (it.z - P.z);
+    if (d2 < bd && Math.abs(it.y - P.y) < 4.5) { bd = d2; best = it; }
+  }
+  return best;
+}
+function footItemActionLabel(it) { return it.kind === 'ride' ? `骑上${it.name}` : `拾取${it.name}`; }
+function useFootItem(it) {
+  if (it.kind === 'ride') {
+    FW.mount = { type: it.ride, item: it, spd: it.type === 'glider' ? 14 : 0 };
+    FW.state = 'mount';
+    if (it.type === 'glider') { FW.glSpd = 14; it.mesh.rotation.order = 'YXZ'; FW.vy = 0; P.grounded = false; P.y += 0.6; HUD.toast('🛩 滑翔机起飞！A/D 转向 · 上推俯冲提速 / 下拉减速 · F 下机', '#9be6ff'); }
+    else HUD.toast(`${it.ic} 骑上${it.name}！A/D 转向 · 上推加速 / 下拉刹车 · F 下车（车留在原地，不能带走）`, '#ffd23f');
+    if (window.sfxDing) sfxDing(700, 0.25);
+    return;
+  }
+  // 背包类
+  it.taken = true; it.mesh.visible = false;
+  if (it.bag === 'ws') { FW.inv.ws = true; FW.wornWs = true; HUD.toast('🪽 翼装已放入背包并穿上：从高处跳下会自动展开滑翔', '#9be6ff'); }
+  else if (it.bag === 'pg') { FW.inv.pg = true; HUD.toast('🪂 滑翔伞已放入背包：空中下落时按 ⬆/空格 开伞，背包里也能直接起飞', '#9be6ff'); }
+  else if (it.bag === 'sword') { FW.inv.sword = true; FW.weapon = 'sword'; footRefreshWeaponScale(); HUD.toast('🗡 获得长剑并装备！攻击力更高，砍树 2 下就倒', '#ffd23f'); }
+  if (window.sfxDing) sfxDing(880, 0.3);
+  refreshBag();
+}
+
+/* ---------------- 交互（F / 黄色按钮） ---------------- */
+function footInteract() {
+  if (G.sport !== 'foot' || !G.started) return;
+  if (FW.state === 'ws') { detachWingsuit(); return; }
+  if (FW.state === 'pg') {
+    FW.state = 'air'; FW.airT = 0.2; FW.vy = Math.min(FW.vy || -1, -1.5); FW.gSpd = Math.max(4, FW.pgSpeed * 0.8);
+    HUD.toast(FW.inv.pg ? '🪂 已收伞 · 自由落体！按 ⬆/空格 可再开伞' : '🪂 已收伞', '#9be6ff'); return;
+  }
+  if (FW.state === 'mount') { footDismount(); return; }
+  if (FW.state === 'climb') { FW.state = 'air'; FW.airT = 0.1; FW.vy = 4.6; FW.gSpd = -3.5; FW.tree = null; return; }
+  if (FW.state !== 'ground') return;
+  const it = nearestFootItem(3.6);
+  if (it) useFootItem(it);
+}
+
+function detachWingsuit() {
+  FW.wornWs = false; FW.state = 'air'; FW.airT = 0.27;
+  const hsp = (FW.wSpd || 25) * Math.cos(FW.wPitch || 0);
+  FW.vy = Math.min(FW.vy || 0, -2.5); FW.gSpd = hsp * 0.62;
+  HUD.toast(FW.inv.pg ? '🪽 已卸掉翼装 · 自由落体！按 ⬆/空格 立即开滑翔伞' : '🪽 已卸掉翼装 · 自由落体！', '#ffd23f');
+  if (window.sfxWhoosh) sfxWhoosh();
+}
+function enterWingsuit() {
+  FW.state = 'ws'; FW.wSpd = clamp(Math.max(22, Math.hypot(FW.gSpd || 0, FW.vy || 0) + 14), 22, 36);
+  FW.wPitch = -0.06; FW.wRoll = 0;
+  HUD.toast('🪽 翼装滑翔！左右转向 · 上推俯冲加速 / 下拉拉起 · F 可立即卸掉翼装', '#9be6ff');
+  if (window.sfxWhoosh) sfxWhoosh();
+}
+function deployFootPg() {
+  FW.state = 'pg'; FW.pgSpeed = clamp(Math.max(9, (FW.gSpd || 0) * 0.6 + 6), 8, 15); FW.pgRoll = 0; FW.pgPitch = 0; FW.vy = 0; P.grounded = false;
+  HUD.toast('🪂 滑翔伞展开！A/D 转向 · 上推加速 / 下拉减速 · F 收伞', '#9be6ff');
+  if (window.sfxWhoosh) sfxWhoosh();
+}
+function enterSwim(splash) {
+  const b = biomeOf(G.map), wd = waterDef(b); if (!wd) { FW.state = 'ground'; return; }
+  if (FW.mount) footDismount(false);
+  FW.state = 'swim'; FW.tree = null; FW.vy = 0; FW.airT = 0; FW.swimSpd = 0; FW.diveT = 0; P.grounded = false;
+  P.y = clamp(P.y, wd.wy - 1.35, wd.wy - 0.42);
+  if (splash !== false) {
+    HUD.toast('💦 入水！直接切换游泳模式', '#8fe6ff');
+    if (window.sfxThump) sfxThump(0.45);
+    if (window.W && W.spray && W.spray.count) {
+      for (let i = 0; i < 16; i++) {
+        const k = (W.spray.head + i) % W.spray.count;
+        const a = Math.random() * TAU, sp = 1.5 + Math.random() * 3.5;
+        W.spray.pos[k * 3] = P.x; W.spray.pos[k * 3 + 1] = wd.wy + 0.2; W.spray.pos[k * 3 + 2] = P.z;
+        W.spray.vel[k * 3] = Math.cos(a) * sp; W.spray.vel[k * 3 + 1] = 2.5 + Math.random() * 3.5; W.spray.vel[k * 3 + 2] = Math.sin(a) * sp;
+        W.spray.life[k] = 0.5 + Math.random() * 0.4;
+      }
+      W.spray.head = (W.spray.head + 16) % W.spray.count; W.spray._dirty = true;
+    }
+  }
+}
+function footCrash() {
+  HUD.toast('💥 摔得不轻！回到上一个安全点', '#ff8f6b'); if (window.sfxThump) sfxThump(1);
+  FW.state = 'ground'; FW.vy = 0; FW.tree = null; FW.mount = null; FW.wornWs = FW.inv.ws && FW.wornWs;
+  P.x = FW.lastSafe.x; P.z = FW.lastSafe.z; P.y = terrainH(P.x, P.z); FW.gSpd = 0; FW.swimSpd = 0; P.grounded = true;
+  CAM.lookYaw = 0; CAM.lookPitch = 0;
+}
+function startClimb(t) {
+  FW.state = 'climb'; FW.tree = t; FW.airT = 0; FW.vy = 0; FW.gSpd = 0; P.grounded = false; FW.climbT = 0;
+  const dx = P.x - t.x, dz = P.z - t.z, d = Math.hypot(dx, dz) || 1;
+  P.x = t.x + dx / d * (t.r + 0.44); P.z = t.z + dz / d * (t.r + 0.44);
+  P.y = Math.max(P.y, terrainH(P.x, P.z) + 0.3);
+  HUD.toast('🧗 开始爬树 · 上推往上 / 下拉往下 · ⬆ 跃离树干 · 爬到顶可跃出', '#c8f59b');
+}
+function footDismount(keepToast) {
+  const mt = FW.mount; if (!mt) return;
+  mt.item.mesh.position.set(P.x, terrainH(P.x, P.z) + (mt.type === 'sled' ? 0.02 : 0), P.z);
+  mt.item.mesh.rotation.set(0, P.yaw, 0);
+  FW.mount = null; FW.state = 'ground'; FW.gSpd = 0; FW.vy = 0; P.grounded = true;
+  P.y = terrainH(P.x, P.z);
+  if (keepToast !== false) HUD.toast(`⤵ 已下车：${mt.item.name} 留在原地（载具不能带走）`, '#ffd23f');
+}
+
+/* ---------------- 刀剑劈砍 ---------------- */
+function footAttack() {
+  if (FW.swingCd > 0) return;
+  if (FW.state !== 'ground' && FW.state !== 'air') return;
+  FW.swingCd = 0.42; FW.swing = 0.30; FW.swingDir = -FW.swingDir;
+  if (window.sfxWhoosh) sfxWhoosh();
+  const b = biomeOf(G.map); const T = BIOME.trees[b]; if (!T) return;
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+  for (const t of T.list) {
+    if (!t.alive) continue;
+    const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz) || 0.001;
+    if (d > t.r + 2.6) continue;
+    if (P.y > t.y + t.top + 1.5) continue;
+    const dot = (dx * fx + dz * fz) / d;
+    if (dot < 0.35) continue;
+    footTreeHit(t, b, FW.weapon === 'sword' ? 2 : 1);
+    break;
+  }
+}
+function footTreeHit(t, b, dmg) {
+  t.hp -= dmg; t.shake = 0.3;
+  // 木屑
+  if (window.W && W.spray && W.spray.count) {
+    for (let i = 0; i < 12; i++) {
+      const k = (W.spray.head + i) % W.spray.count;
+      const a = Math.random() * TAU, sp = 1.5 + Math.random() * 4.0;
+      const ang = Math.atan2(P.x - t.x, P.z - t.z);
+      W.spray.pos[k * 3] = t.x + Math.sin(ang) * t.r; W.spray.pos[k * 3 + 1] = P.y + 1.1 + Math.random() * 0.5; W.spray.pos[k * 3 + 2] = t.z + Math.cos(ang) * t.r;
+      W.spray.vel[k * 3] = Math.sin(ang) * sp * 0.8 + (Math.random() - 0.5) * 3; W.spray.vel[k * 3 + 1] = 1.6 + Math.random() * 3.4; W.spray.vel[k * 3 + 2] = Math.cos(ang) * sp * 0.8 + (Math.random() - 0.5) * 3;
+      W.spray.life[k] = 0.6 + Math.random() * 0.45;
+    }
+    W.spray.head = (W.spray.head + 12) % W.spray.count; W.spray._dirty = true;
+  }
+  if (window.sfxThump) sfxThump(0.35);
+  if (t.hp <= 0) {
+    t.alive = false;
+    hideBigTreeInstance(b, t);
+    spawnFallingTree(b, t, Math.atan2(t.x - P.x, t.z - P.z));
+    G.score = (G.score || 0) + 120;
+    HUD.toast(`🪓 大树砍倒了！+120 分（已砍 ${FTREES.down = (FTREES.down || 0) + 1} 棵）`, '#ffd23f');
+    if (window.sfxDing) sfxDing(660, 0.35);
+  } else {
+    HUD.toast(`🪓 砍中大树！还差 ${t.hp} 刀`, '#ffd23f');
+  }
+}
+
+/* ---------------- 背包面板 ---------------- */
+function refreshBag() {
+  const rowsEl = document.getElementById('bagRows'); if (!rowsEl) return;
+  rowsEl.innerHTML = '';
+  const mkRow = (ic, name, desc, btns) => {
+    const row = document.createElement('div'); row.className = 'bagRow';
+    const info = document.createElement('div'); info.className = 'bagInfo';
+    info.innerHTML = `<b>${ic} ${name}</b><small>${desc}</small>`;
+    const acts = document.createElement('div'); acts.className = 'bagActs';
+    (btns || []).forEach(([label, fn, on]) => {
+      const b = document.createElement('button'); b.className = 'bagBtn' + (on ? ' on' : ''); b.textContent = label;
+      b.addEventListener('click', e => { e.preventDefault(); fn(); refreshBag(); });
+      acts.appendChild(b);
+    });
+    row.appendChild(info); row.appendChild(acts); rowsEl.appendChild(row);
+  };
+  // 翼装
+  if (FW.inv.ws) mkRow('🪽', '翼装', FW.wornWs ? '已穿在身上 · 从高处跳下自动展开滑翔（飞行中 F 可立即卸掉）' : '已收好 · 穿上后从高处跳下即可滑翔', FW.wornWs ? [['收好', () => { if (FW.state === 'ws') detachWingsuit(); FW.wornWs = false; }, true]] : [['穿上', () => { FW.wornWs = true; HUD.toast('🪽 已穿上翼装', '#9be6ff'); }]]);
+  else mkRow('🪽', '翼装', '未获得 · 草原跳水崖 / 森林瞭望山 / 雪山之巅附近可拾取', []);
+  // 滑翔伞
+  if (FW.inv.pg) mkRow('🪂', '滑翔伞', FW.state === 'pg' ? '飞行中 · A/D 转向 · 上推加速 / 下拉减速 · F 收伞' : '空中自由落体时按 ⬆/空格 开伞；地面可点右侧直接起飞', FW.state === 'ground' ? [['🪂 起飞', () => { closeBag(); deployFootPg(); P.y += 3.4; FW.pgSpeed = 10.5; }]] : []);
+  else mkRow('🪂', '滑翔伞', '未获得 · 草原牧场 / 森林营地 / 雪山小镇附近可拾取', []);
+  // 滑雪板
+  mkRow('🏂', '滑雪板', '随时可用 · 点击立即前往雪山滑雪场（单板）', [['去滑雪', () => { closeBag(); if (window.setRide) setRide('board'); if (window.chooseMap) chooseMap('snow'); }]]);
+  // 武器
+  mkRow('🗡', '短刀', FW.weapon === 'knife' ? '装备中 · 按 C/✊ 挥砍 · 砍树需 3 刀' : '已收好 · 砍树需 3 刀', FW.weapon === 'knife' ? [] : [['装备', () => { FW.weapon = 'knife'; footRefreshWeaponScale(); }]]);
+  if (FW.inv.sword) mkRow('⚔', '长剑', FW.weapon === 'sword' ? '装备中 · 砍树 2 刀就倒' : '已收好 · 砍树 2 刀就倒', FW.weapon === 'sword' ? [] : [['装备', () => { FW.weapon = 'sword'; footRefreshWeaponScale(); }]]);
+  else mkRow('⚔', '长剑', '未获得 · 草原巨石阵 / 森林古树王 / 雪山小镇附近可拾取', []);
+}
+function openBag() {
+  if (G.sport !== 'foot') return;
+  BAG.open = true; const el = document.getElementById('bagPanel'); if (el) el.classList.remove('hidden');
+  refreshBag();
+}
+function closeBag() {
+  BAG.open = false; const el = document.getElementById('bagPanel'); if (el) el.classList.add('hidden');
+}
+function toggleBag() { if (G.sport !== 'foot') return; if (BAG.open) closeBag(); else openBag(); }
+
+/* ---------------- 更新 ---------------- */
+function updateFoot(dt) {
+  if (typeof updateFallingTrees === 'function') updateFallingTrees(dt);
+  const b = biomeOf(G.map), wd = waterDef(b);
+  const steer = clamp((KEYS.left || TOUCH.left ? 1 : 0) - (KEYS.right || TOUCH.right ? 1 : 0) - (TOUCH.steerAnalog || 0), -1, 1);
+  const fwdIn = !!(KEYS.tuck || TOUCH.tuck), backIn = !!(KEYS.brake || TOUCH.brake), sprint = !!(KEYS.boost || TOUCH.boost);
+  P.jumpBufT = Math.max(0, (P.jumpBufT || 0) - dt);
+  const jumpIn = !!(KEYS.jump || TOUCH.jump);
+  const atkIn = !!(KEYS.grab || TOUCH.grab);
+  FW.swingCd = Math.max(0, FW.swingCd - dt);
+  FW.swing = Math.max(0, FW.swing - dt);
+  if (atkIn && (FW.state === 'ground' || FW.state === 'air')) footAttack();
+
+  switch (FW.state) {
+    case 'ground': {
+      const tgt = fwdIn ? (sprint ? 10.2 : 6.2) : (backIn ? -2.8 : 0);
+      FW.gSpd = damp(FW.gSpd || 0, tgt, 7, dt);
+      if (Math.abs(FW.gSpd) > 0.05) P.yaw = wrapA(P.yaw + steer * (1.9 + (Math.abs(FW.gSpd) > 7.5 ? 0.5 : 0)) * dt * (FW.gSpd >= 0 ? 1 : -1));
+      let nx = P.x + Math.sin(P.yaw) * FW.gSpd * dt, nz = P.z + Math.cos(P.yaw) * FW.gSpd * dt;
+      [nx, nz] = clampWorld(nx, nz);
+      // 大树：挡住去路；顶着树往前走 = 上树
+      const T = BIOME.trees[b]; let hitTree = null;
+      if (T) for (const t of T.list) {
+        if (!t.alive) continue;
+        const dx = nx - t.x, dz = nz - t.z, d = Math.hypot(dx, dz), rr = t.r + 0.42;
+        if (d < rr) { nx = t.x + dx / (d || 1) * rr; nz = t.z + dz / (d || 1) * rr; hitTree = t; }
+      }
+      // 入水 → 直接游泳
+      if (wd && Math.hypot(nx - wd.x, nz - wd.z) < wd.r * 1.32 && terrainH(nx, nz) < wd.wy - 0.9) {
+        P.x = nx; P.z = nz; P.y = wd.wy - 0.42; enterSwim(); break;
+      }
+      if (hitTree && fwdIn) { P.x = nx; P.z = nz; startClimb(hitTree); break; }
+      // 走出悬崖 / 陡坎：地形在一步之内掉得太狠 → 立即转入自由下落（而不是贴着陡坡滑下去）
+      const ds = Math.abs(FW.gSpd) * dt;
+      const gyN = terrainH(nx, nz);
+      const drop = P.y - gyN;
+      if (drop > 0.18 && drop > ds * 1.45) {
+        P.x = nx; P.z = nz; FW.state = 'air'; FW.airT = 0; FW.vy = 0; P.grounded = false;
+        P.speed = Math.abs(FW.gSpd); P.vx = Math.sin(P.yaw) * FW.gSpd; P.vz = Math.cos(P.yaw) * FW.gSpd;
+        if (window.sfxWhoosh) sfxWhoosh();
+        break;
+      }
+      P.x = nx; P.z = nz; P.y = gyN;
+      P.grounded = true; P.speed = Math.abs(FW.gSpd);
+      P.vx = Math.sin(P.yaw) * FW.gSpd; P.vz = Math.cos(P.yaw) * FW.gSpd;
+      if (jumpIn || P.jumpBufT > 0) {
+        P.jumpBufT = 0; FW.state = 'air'; FW.airT = 0; FW.vy = 7.6; P.grounded = false; FW.gSpd = FW.gSpd * 0.9 + (fwdIn ? 1.2 : 0);
+        if (window.sfxWhoosh) sfxWhoosh();
+        break;
+      }
+      FW._safeT += dt;
+      if (FW._safeT > 0.5) { FW._safeT = 0; FW.lastSafe.x = P.x; FW.lastSafe.z = P.z; }
+      break;
+    }
+
+    case 'air': {
+      FW.vy -= 18.5 * dt; FW.airT += dt;
+      P.yaw = wrapA(P.yaw + steer * 1.25 * dt);
+      const hs = FW.gSpd || 0;
+      let nx = P.x + Math.sin(P.yaw) * hs * dt, nz = P.z + Math.cos(P.yaw) * hs * dt;
+      [nx, nz] = clampWorld(nx, nz);
+      const T = BIOME.trees[b];
+      if (T) for (const t of T.list) {
+        if (!t.alive || P.y > t.y + t.top) continue;
+        const dx = nx - t.x, dz = nz - t.z, d = Math.hypot(dx, dz), rr = t.r + 0.45;
+        if (d < rr) { nx = t.x + dx / (d || 1) * rr; nz = t.z + dz / (d || 1) * rr; }
+      }
+      P.x = nx; P.z = nz; P.y += FW.vy * dt;
+      P.speed = Math.hypot(hs, FW.vy); P.vx = Math.sin(P.yaw) * hs; P.vz = Math.cos(P.yaw) * hs;
+      const gy = terrainH(P.x, P.z);
+      // 落水 → 直接游泳（不看高度）
+      if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.55 && P.y <= wd.wy + 0.35) { P.y = wd.wy - 0.42; enterSwim(); break; }
+      // 翼装：穿着翼装 + 下落中 + 离地够高 → 自动展开
+      if (FW.wornWs && FW.vy < 0.5 && FW.airT > 0.26 && (P.y - gy) > 4.2) { enterWingsuit(); break; }
+      // 空中开滑翔伞
+      if (jumpIn && FW.inv.pg && FW.vy < -1 && (P.y - gy) > 5) { deployFootPg(); break; }
+      // 落地
+      if (P.y <= gy) {
+        P.y = gy;
+        if (FW.vy < -15.5) { footCrash(); break; }
+        FW.state = 'ground'; FW.vy = 0; P.grounded = true;
+        if (FW.gSpd > 7) FW.gSpd *= 0.55;
+        if (window.sfxThump && FW.airT > 0.3) sfxThump(0.25);
+      }
+      break;
+    }
+
+    case 'climb': {
+      const t = FW.tree;
+      if (!t || !t.alive) { FW.state = 'air'; FW.vy = 0; FW.airT = 0; break; }
+      const dx = P.x - t.x, dz = P.z - t.z, ang = Math.atan2(dx, dz);
+      P.x = t.x + Math.sin(ang) * (t.r + 0.44); P.z = t.z + Math.cos(ang) * (t.r + 0.44);
+      P.yaw = wrapA(Math.atan2(t.x - P.x, t.z - P.z));
+      let dy = 0; if (fwdIn) dy = 2.7; else if (backIn) dy = -2.5;
+      const gy = terrainH(P.x, P.z);
+      P.y = clamp(P.y + dy * dt, gy, t.y + t.top - 0.35);
+      FW.climbT += Math.abs(dy) * dt;
+      P.speed = Math.abs(dy) * 0.45;
+      if (jumpIn || P.jumpBufT > 0) { P.jumpBufT = 0; FW.state = 'air'; FW.airT = 0.1; FW.vy = 4.8; FW.gSpd = -4.0; FW.tree = null; if (window.sfxWhoosh) sfxWhoosh(); break; }
+      if (P.y >= t.y + t.top - 0.45 && fwdIn) { FW.state = 'air'; FW.airT = 0; FW.vy = 4.2; FW.gSpd = 4.6; FW.tree = null; HUD.toast('🌳 爬到树顶！跃出！', '#c8f59b'); break; }
+      if (backIn && P.y <= gy + 0.06) { FW.state = 'ground'; FW.tree = null; P.grounded = true; FW.gSpd = 0; }
+      break;
+    }
+
+    case 'swim': {
+      if (!wd) { FW.state = 'ground'; break; }
+      const wy = wd.wy;
+      const deep = (x, z) => Math.hypot(x - wd.x, z - wd.z) < wd.r * 1.34 && terrainH(x, z) < wy - 0.85;
+      FW.swimSpd = damp(FW.swimSpd || 0, fwdIn ? 3.4 : (backIn ? -1.7 : 0), 4, dt);
+      P.yaw = wrapA(P.yaw + steer * 1.6 * dt);
+      if (jumpIn) FW.diveT = Math.min(1, FW.diveT + dt * 2.4); else FW.diveT = Math.max(0, FW.diveT - dt * 1.5);
+      let nx = P.x + Math.sin(P.yaw) * FW.swimSpd * dt, nz = P.z + Math.cos(P.yaw) * FW.swimSpd * dt;
+      [nx, nz] = clampWorld(nx, nz);
+      if (!deep(nx, nz)) {
+        P.x = nx; P.z = nz; P.y = terrainH(nx, nz);
+        FW.state = 'ground'; FW.swimSpd = 0; FW.diveT = 0; P.grounded = true;
+        HUD.toast('🏖 上岸了', '#c8f59b');
+        break;
+      }
+      P.x = nx; P.z = nz;
+      const tgtY = wy - 0.42 - FW.diveT * 1.25 + Math.sin(G.time * 2.1) * 0.045;
+      P.y = damp(P.y, tgtY, 5, dt);
+      P.speed = Math.abs(FW.swimSpd);
+      break;
+    }
+
+    case 'ws': {
+      const pt = -0.10 - (fwdIn ? 0.40 : 0) + (backIn ? 0.46 : 0) + steer * 0.14;
+      FW.wPitch = damp(FW.wPitch, clamp(pt, -0.62, 0.34), 3.0, dt);
+      const tgt = clamp(26 + 42 * Math.sin(FW.wPitch) + (sprint ? 24 : 0), 13, 70);
+      FW.wSpd = clamp(FW.wSpd + (tgt - FW.wSpd) * 1.35 * dt, 13, 70);
+      P.yaw = wrapA(P.yaw + steer * (1.12 + FW.wSpd * 0.0045) * dt);
+      const sink = 2.0 * Math.pow(28 / FW.wSpd, 0.55);
+      FW.vy = FW.wSpd * Math.sin(FW.wPitch) - sink;
+      const hsp = FW.wSpd * Math.cos(FW.wPitch);
+      let nx = P.x + Math.sin(P.yaw) * hsp * dt, nz = P.z + Math.cos(P.yaw) * hsp * dt;
+      [nx, nz] = clampWorld(nx, nz);
+      P.x = nx; P.z = nz; P.y += FW.vy * dt;
+      FW.wRoll = damp(FW.wRoll, steer * 0.92, 5, dt);
+      P.speed = FW.wSpd; P.vx = Math.sin(P.yaw) * hsp; P.vz = Math.cos(P.yaw) * hsp;
+      if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.55 && P.y <= wd.wy + 0.35) { P.y = wd.wy - 0.42; enterSwim(); break; }
+      const gy = terrainH(P.x, P.z);
+      if (P.y <= gy + 1.1) {
+        if (FW.wSpd < 28 && FW.wPitch > -0.44) { P.y = gy; FW.state = 'ground'; FW.gSpd = 0; FW.vy = 0; P.grounded = true; HUD.toast('🪽 翼装安全着陆！', '#9be6ff'); if (window.sfxThump) sfxThump(0.4); }
+        else footCrash();
+      }
+      break;
+    }
+
+    case 'pg': {
+      const tgt = fwdIn ? 15.8 : (backIn ? 7.2 : 11.4);
+      FW.pgSpeed = damp(FW.pgSpeed, tgt, 1.15, dt);
+      const sp = FW.pgSpeed;
+      const spiral = backIn && Math.abs(steer) > 0.62;
+      P.yaw = wrapA(P.yaw + steer * (spiral ? 1.75 : 0.46) * dt);
+      const sink = 0.55 + sp * sp * 0.0092 + Math.abs(steer) * 0.35 + (spiral ? 11.0 : 0);
+      const lift = (b === 'snow' && typeof pgLiftAt === 'function') ? pgLiftAt(P.x, P.z, P.y) : 0;
+      FW.vy = lift - sink;
+      let nx = P.x + Math.sin(P.yaw) * sp * dt, nz = P.z + Math.cos(P.yaw) * sp * dt;
+      [nx, nz] = clampWorld(nx, nz);
+      P.x = nx; P.z = nz; P.y += FW.vy * dt;
+      P.speed = sp; P.vx = Math.sin(P.yaw) * sp; P.vz = Math.cos(P.yaw) * sp;
+      FW.pgRoll = damp(FW.pgRoll, steer * 0.46, 4.5, dt);
+      FW.pgPitch = damp(FW.pgPitch, clamp(Math.atan2(-FW.vy, Math.max(2.5, sp)), -0.42, 0.62), 4.5, dt);
+      if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.55 && P.y <= wd.wy + 0.35) { P.y = wd.wy - 0.42; enterSwim(); break; }
+      const gy = terrainH(P.x, P.z);
+      if (P.y <= gy + 1.05) {
+        if (-FW.vy < 4.4 && sp < 15) { P.y = gy; FW.state = 'ground'; FW.gSpd = 0; FW.vy = 0; P.grounded = true; HUD.toast('🪂 平稳着陆！', '#9be6ff'); if (window.sfxThump) sfxThump(0.35); }
+        else footCrash();
+      }
+      break;
+    }
+
+    case 'mount': {
+      const mt = FW.mount; if (!mt) { FW.state = 'ground'; break; }
+      if (mt.type === 'glider') { updateFootGlider(dt, b, steer, fwdIn, backIn, sprint); break; }
+      const cfg = mt.type === 'moto' ? { vmax: 30, acc: 13, turn: 1.35, rev: -3.2, coast: 0.35 }
+        : mt.type === 'sled' ? { vmax: 26, acc: 5.5, turn: 1.25, rev: -2.0, coast: 0.22 }
+          : { vmax: 14.5, acc: 8, turn: 1.75, rev: -2.6, coast: 0.9 };
+      let spd = mt.spd || 0;
+      const e = 1.0;
+      const gx = (terrainH(P.x + e, P.z) - terrainH(P.x - e, P.z)) / (2 * e), gz = (terrainH(P.x, P.z + e) - terrainH(P.x, P.z - e)) / (2 * e);
+      const slope = -(gx * Math.sin(P.yaw) + gz * Math.cos(P.yaw));   // >0 下坡
+      if (fwdIn) spd += cfg.acc * dt;
+      else if (backIn) { spd -= (spd > 0.6 ? cfg.acc * 1.6 : cfg.acc * 0.7) * dt; if (spd < cfg.rev) spd = cfg.rev; }
+      else spd *= Math.exp(-cfg.coast * dt);
+      spd += slope * 7.5 * dt * (mt.type === 'sled' ? 1.25 : 0.9);
+      spd = clamp(spd, cfg.rev, cfg.vmax * 1.3);
+      P.yaw = wrapA(P.yaw + steer * cfg.turn * dt * clamp(Math.abs(spd) / 4 + 0.25, 0, 1) * (spd >= 0 ? 1 : -1));
+      let nx = P.x + Math.sin(P.yaw) * spd * dt, nz = P.z + Math.cos(P.yaw) * spd * dt;
+      [nx, nz] = clampWorld(nx, nz);
+      const T = BIOME.trees[b];
+      if (T) for (const t of T.list) {
+        if (!t.alive) continue;
+        const dx = nx - t.x, dz = nz - t.z, d = Math.hypot(dx, dz), rr = t.r + 0.6;
+        if (d < rr) { nx = t.x + dx / (d || 1) * rr; nz = t.z + dz / (d || 1) * rr; spd *= 0.35; }
+      }
+      if (wd && mt.type !== 'sled' && Math.hypot(nx - wd.x, nz - wd.z) < wd.r * 1.32 && terrainH(nx, nz) < wd.wy - 0.95) {
+        P.x = nx; P.z = nz; const it = mt.item; footDismount(false);
+        it.mesh.position.set(P.x, wd.wy - 0.35, P.z);   // 车掉水里，留在岸边
+        P.y = wd.wy - 0.42; enterSwim(); break;
+      }
+      P.x = nx; P.z = nz; P.y = terrainH(P.x, P.z);
+      mt.spd = spd; P.speed = Math.abs(spd); P.vx = Math.sin(P.yaw) * spd; P.vz = Math.cos(P.yaw) * spd; P.grounded = true;
+      mt.item.mesh.position.set(P.x, P.y, P.z); mt.item.mesh.rotation.set(0, P.yaw, 0);
+      // 骑乘颠簸感
+      if (CAM.shake < 0.05 && Math.abs(spd) > 8 && mt.type === 'moto' && Math.random() < 0.2) CAM.shake = 0.08;
+      break;
+    }
+  }
+  syncFootModel(dt, steer);
+}
+
+function updateFootGlider(dt, b, steer, fwdIn, backIn, sprint) {
+  const mt = FW.mount, item = mt.item, wd = waterDef(b);
+  let spd = mt.spd || 14;
+  spd = damp(spd, fwdIn ? 27 : backIn ? 17 : 22, 0.9, dt);
+  FW.glSpd = spd;
+  P.yaw = wrapA(P.yaw + steer * 0.85 * dt);
+  const lift = (b === 'snow' && typeof pgLiftAt === 'function') ? pgLiftAt(P.x, P.z, P.y) * 0.8 : 0;
+  const sink = 1.35 + Math.abs(steer) * 0.5 + (fwdIn ? 0.55 : 0) + (backIn ? 1.0 : 0);
+  FW.glRoll = damp(FW.glRoll, steer * 0.55, 4, dt);
+  const vy = lift - sink;
+  let nx = P.x + Math.sin(P.yaw) * spd * dt, nz = P.z + Math.cos(P.yaw) * spd * dt;
+  [nx, nz] = clampWorld(nx, nz);
+  P.x = nx; P.z = nz; P.y += vy * dt;
+  P.speed = spd; P.vx = Math.sin(P.yaw) * spd; P.vz = Math.cos(P.yaw) * spd;
+  if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.55 && P.y <= wd.wy + 0.4) {
+    footDismount(false); item.mesh.position.set(P.x, wd.wy - 0.35, P.z); P.y = wd.wy - 0.42; enterSwim(); return;
+  }
+  const gy = terrainH(P.x, P.z);
+  if (P.y <= gy + 0.55 || P.y <= gy + 0.55 + 0) {
+    if (P.y <= gy) P.y = gy;
+    footDismount(false); HUD.toast('🛩 滑翔机落地，已下机', '#9be6ff'); return;
+  }
+  mt.spd = spd;
+  item.mesh.rotation.order = 'YXZ';
+  item.mesh.position.set(P.x, P.y - 1.15, P.z);
+  item.mesh.rotation.set(-0.06 + (sink - lift) * 0.035, P.yaw, FW.glRoll * 0.6);
+}
+
+/* ---------------- 相机 ---------------- */
+function footCamera(dt) {
+  if (CAM.lookHold > 0) CAM.lookHold -= dt; else { CAM.lookYaw = damp(CAM.lookYaw, 0, 2.4, dt); CAM.lookPitch = damp(CAM.lookPitch, 0, 2.4, dt); }
+  CAM.lookYaw = clamp(CAM.lookYaw, -3.0, 3.0); CAM.lookPitch = clamp(CAM.lookPitch, -0.30, 0.95);
+  const a = P.yaw + CAM.lookYaw, st = FW.state;
+  let dist = 4.9, hgt = 2.15, fov = 64, lookH = 1.4;
+  if (st === 'ws') { dist = 6.6; hgt = 2.0; fov = 66 + (FW.wSpd || 0) * 0.34; lookH = 1.2; }
+  else if (st === 'pg') { dist = 12.5; hgt = 5.0; fov = 62; lookH = 2.6; }
+  else if (st === 'mount') {
+    const t = FW.mount ? FW.mount.type : 'bike';
+    if (t === 'glider') { dist = 10.5; hgt = 3.8; fov = 66; lookH = 1.6; }
+    else if (t === 'moto') { dist = 6.2; hgt = 2.6; fov = 70; lookH = 1.5; }
+    else { dist = 5.4; hgt = 2.5; fov = 66; }
+  } else if (st === 'climb') { dist = 5.6; hgt = 1.5; fov = 62; lookH = 2.0; }
+  else if (st === 'swim') { dist = 5.0; hgt = 1.6; fov = 64; lookH = 0.9; }
+  const tx = P.x - Math.sin(a) * dist, tz = P.z - Math.cos(a) * dist;
+  const ty = Math.max(P.y + hgt + Math.sin(CAM.lookPitch) * 5.5, terrainH(tx, tz) + 0.9);
+  CAM.pos.x = damp(CAM.pos.x, tx, 6, dt); CAM.pos.y = damp(CAM.pos.y, ty, 6, dt); CAM.pos.z = damp(CAM.pos.z, tz, 6, dt);
+  const aL = P.yaw + CAM.lookYaw, cl = Math.cos(CAM.lookPitch);
+  CAM.look.x = damp(CAM.look.x, P.x + Math.sin(aL) * 4.2 * cl, 9, dt);
+  CAM.look.y = damp(CAM.look.y, P.y + lookH + Math.sin(CAM.lookPitch) * 4.5, 9, dt);
+  CAM.look.z = damp(CAM.look.z, P.z + Math.cos(aL) * 4.2 * cl, 9, dt);
+  CAM.fov = damp(CAM.fov, fov, 4, dt);
+}
+
+/* ---------------- HUD 提示文案 ---------------- */
+function footPrompt() {
+  const t = IS_TOUCH, st = FW.state;
+  let prHtml = '', inter = '', interTxt = '';
+  if (st === 'ws') {
+    prHtml = t ? '🪽 翼装飞行 · 左右转向 · 上推俯冲加速 / 下拉拉起' : '🪽 <b>A/D</b>转向 · <b>W</b>俯冲加速 / <b>S</b>拉起 · <b>Shift</b>加速';
+    inter = 'ws'; interTxt = '🪽 卸掉翼装';
+  } else if (st === 'pg') {
+    prHtml = t ? '🪂 滑翔中 · 左摇杆转向 · 上推加速 / 下拉减速+转向=螺旋下降' : '🪂 <b>A/D</b>转向 · <b>W</b>加速 / <b>S</b>减速 · <b>S</b>+转向=螺旋下降';
+    inter = 'pg'; interTxt = '🪂 收伞';
+  } else if (st === 'mount') {
+    const mt = FW.mount; if (mt) {
+      if (mt.type === 'glider') { prHtml = t ? '🛩 滑翔机 · 左右转向 · 上推俯冲提速 / 下拉减速' : '🛩 滑翔机 · <b>A/D</b>转向 · <b>W</b>俯冲提速 / <b>S</b>减速'; }
+      else { prHtml = t ? `${mt.item.ic} ${mt.item.name} · 左摇杆转向 · 上推加速 / 下拉刹车` : `${mt.item.ic} ${mt.item.name} · <b>A/D</b>转向 · <b>W</b>加速 / <b>S</b>刹车`; }
+      inter = 'dismount'; interTxt = '⤵ 下车';
+    }
+  } else if (st === 'climb') {
+    prHtml = t ? '🧗 爬树中 · 上推往上 / 下拉往下 · ⬆ 跃离树干' : '🧗 爬树中 · <b>W</b>往上 / <b>S</b>往下 · <b>空格</b>跃离树干 · 爬到顶自动跃出';
+  } else if (st === 'swim') {
+    prHtml = t ? '🏊 游泳中 · 摇杆游动 · ⬆ 下潜 · 游到浅滩上岸' : '🏊 游泳中 · <b>W</b>游动 · <b>S</b>后退 · <b>空格</b>下潜 · 游到浅滩上岸';
+  } else if (st === 'ground' || st === 'air') {
+    const it = nearestFootItem(3.6);
+    if (it) {
+      const act = footItemActionLabel(it);
+      prHtml = t ? `${it.ic} 点黄色按钮 <b>${act}</b>` : `${it.ic} 按 <b>F</b> ${act}`;
+      inter = 'item'; interTxt = `${it.ic} ${act}`;
+    } else if (st === 'ground') {
+      const tr = nearestBigTree(P.x, P.z, 7, biomeOf(G.map));
+      if (tr) prHtml = t ? '🌳 走近大树并往上推 = 爬树 · ✊ 挥砍砍树' : '🌳 走向大树 = 爬树 · <b>C</b> 挥砍砍树';
+      else prHtml = t ? '🏃 摇杆移动 · ⚡冲刺 · ⬆跳跃 · ✊挥砍 · 🎒背包' : '🏃 <b>WASD</b>移动 · <b>Shift</b>冲刺 · <b>空格</b>跳跃 · <b>C</b>挥砍 · <b>F</b>互动 · <b>B</b>背包';
+    }
+  }
+  return { prHtml, inter, interTxt };
+}
+
+/* ---------------- 传送 ---------------- */
+function teleportTo(mapId, spot) {
+  if (!G.started) return;
+  if (BAG.open) closeBag();
+  const changed = G.map !== mapId;
+  if (changed) chooseMap(mapId);
+  if (G.sport === 'foot') {
+    if (spot && spot.x !== undefined) footPlaceAt(spot.x, spot.z, spot.yaw);
+    else if (spot && spot.spawn !== undefined) { placePlayer(spot.spawn); FW.state = 'ground'; FW.vy = 0; FW.gSpd = 0; FW.tree = null; FW.mount = null; FW.airT = 0; P.y = terrainH(P.x, P.z); FW.lastSafe.x = P.x; FW.lastSafe.z = P.z; if (P.model) P.model.root.position.set(P.x, P.y, P.z); }
+    if (window.applyFootVisual) applyFootVisual();
+  } else if (spot && spot.spawn !== undefined && G.sport === 'snow') {
+    placePlayer(spot.spawn);
+  }
+  if (HUD && HUD.toast) HUD.toast(`🌀 已传送：${spot ? spot.name : ''}`, '#9be6ff');
+}
+
+window.FW = FW;
+window.footPlaceAt = footPlaceAt;
+window.applyFootVisual = applyFootVisual;
+window.updateFoot = updateFoot;
+window.footCamera = footCamera;
+window.footPrompt = footPrompt;
+window.footInteract = footInteract;
+window.toggleBag = toggleBag;
+window.closeBag = closeBag;
+window.teleportTo = teleportTo;
+window.footRefreshWeaponScale = footRefreshWeaponScale;
+window.footAttack = footAttack;
+window.enterSwim = enterSwim;
+window.enterWingsuit = enterWingsuit;
+window.deployFootPg = deployFootPg;
+window.footDismount = footDismount;
+
+/* ---------------- 角色姿态同步（由 updateFoot 每帧调用） ---------------- */
+function syncFootModel(dt, steer) {
+  const m = P.model; if (!m) return;
+  const r = m.rig, t = G.time || 0, st = FW.state;
+  m.lean.rotation.set(0, 0, 0);
+  m.body.rotation.set(0, 0, 0); m.body.position.set(0, 0, 0);
+  m.stance.rotation.set(0, 0, 0); m.stance.position.set(0, 0, 0);
+  m.root.position.set(P.x, P.y, P.z);
+  m.root.rotation.order = 'YXZ';
+  if (FW.swordG) FW.swordG.visible = (st !== 'pg' && st !== 'ws' && st !== 'climb' && st !== 'swim' && st !== 'mount');
+  if (W.pg && W.pg.wing) W.pg.wing.visible = (st === 'pg');
+
+  if (st === 'pg') {
+    P.pgPhase = 'fly'; P.pgRoll = FW.pgRoll; P.pgPitch = FW.pgPitch; P.pgT = 1;
+    if (typeof syncParaglideModel === 'function') syncParaglideModel(dt, false);
+    return;
+  }
+  if (!r) return;
+  const armR_swing = () => {
+    if (FW.swing <= 0) return false;
+    const p = clamp(1 - FW.swing / 0.30, 0, 1), sw = Math.sin(p * Math.PI);
+    r.armR.sh.rotation.set(-0.35 - 1.75 * sw * (FW.swingDir > 0 ? 1 : 0.9), 0, 0.28 + 0.42 * sw);
+    r.armR.el.rotation.set(-0.95 + 0.9 * p, 0, 0);
+    r.torso.rotation.x += 0.24 * sw; r.torso.rotation.y += -0.36 * sw * (FW.swingDir > 0 ? 1 : -1);
+    r.pelvis.rotation.y += -0.12 * sw;
+    return true;
+  };
+
+  if (st === 'ground') {
+    m.root.rotation.set(0, P.yaw, 0);
+    const sp = Math.abs(FW.gSpd || 0), run = sp / 6.2;
+    const ph = t * (3.2 + sp * 1.12) * (FW.gSpd >= 0 ? 1 : -1);
+    const amp = clamp(sp / 5.2, 0, 1) * (sp > 7.6 ? 0.95 : 0.62);
+    const s1 = Math.sin(ph), s2 = Math.sin(ph + Math.PI);
+    r.legL.hip.rotation.set(-s1 * amp * 0.9, 0, 0.03); r.legR.hip.rotation.set(-s2 * amp * 0.9, 0, -0.03);
+    r.legL.knee.rotation.set(Math.max(0, s2) * amp * 1.3 + 0.06 + amp * 0.15, 0, 0);
+    r.legR.knee.rotation.set(Math.max(0, s1) * amp * 1.3 + 0.06 + amp * 0.15, 0, 0);
+    r.pelvis.rotation.set(0, 0, 0);
+    r.torso.rotation.set(0.06 + amp * 0.14 + (run > 1.2 ? 0.12 : 0), -steer * 0.12, steer * 0.04);
+    r.head.rotation.set(-0.05, steer * 0.22, 0);
+    r.armL.sh.rotation.set(s1 * amp * 0.55 - 0.06, 0, -0.17);
+    r.armL.el.rotation.set(-0.30 - Math.max(0, s1) * amp * 0.55, 0, 0);
+    r.armR.sh.rotation.set(-s2 * amp * 0.5 - 0.12, 0, 0.20);
+    r.armR.el.rotation.set(-0.36, 0, 0);
+    armR_swing();
+  } else if (st === 'air') {
+    m.root.rotation.set(clamp(-FW.vy * 0.012, -0.22, 0.3), P.yaw, 0);
+    r.legL.hip.rotation.set(-0.32, 0, 0.08); r.legR.hip.rotation.set(-0.12, 0, -0.08);
+    r.legL.knee.rotation.set(0.62, 0, 0); r.legR.knee.rotation.set(0.38, 0, 0);
+    r.pelvis.rotation.set(0, 0, 0);
+    r.torso.rotation.set(0.12, 0, 0); r.head.rotation.set(-0.08, 0, 0);
+    r.armL.sh.rotation.set(-0.55, 0, -0.62); r.armR.sh.rotation.set(-0.45, 0, 0.60);
+    r.armL.el.rotation.set(-0.5, 0, 0); r.armR.el.rotation.set(-0.5, 0, 0);
+    armR_swing();
+  } else if (st === 'climb') {
+    m.root.rotation.set(0, P.yaw, 0);
+    const cy = t * (FW.climbT > 0.01 ? 6.5 : 1.2), sA = Math.sin(cy), sB = Math.sin(cy + Math.PI);
+    r.legL.hip.rotation.set(-0.55 - sA * 0.35, 0, 0.32); r.legR.hip.rotation.set(-0.55 - sB * 0.35, 0, -0.32);
+    r.legL.knee.rotation.set(0.95 + sA * 0.35, 0, 0); r.legR.knee.rotation.set(0.95 + sB * 0.35, 0, 0);
+    r.pelvis.rotation.set(0.08, 0, 0);
+    r.torso.rotation.set(0.12, 0, 0); r.head.rotation.set(-0.28, 0, 0);
+    r.armL.sh.rotation.set(-2.25 + sB * 0.45, 0, -0.22); r.armR.sh.rotation.set(-2.25 + sA * 0.45, 0, 0.22);
+    r.armL.el.rotation.set(-0.65 - Math.max(0, sB) * 0.4, 0, 0); r.armR.el.rotation.set(-0.65 - Math.max(0, sA) * 0.4, 0, 0);
+  } else if (st === 'swim') {
+    const cy = t * 4.6;
+    m.root.rotation.set(-1.22 + Math.sin(t * 1.8) * 0.05, P.yaw, Math.sin(t * 1.3) * 0.06);
+    m.root.position.y = P.y + 0.45;
+    const sA = Math.sin(cy), sB = Math.sin(cy + Math.PI);
+    r.legL.hip.rotation.set(0.05 + sA * 0.28, 0, 0.06); r.legR.hip.rotation.set(0.05 + sB * 0.28, 0, -0.06);
+    r.legL.knee.rotation.set(0.25 + Math.max(0, -sA) * 0.35, 0, 0); r.legR.knee.rotation.set(0.25 + Math.max(0, -sB) * 0.35, 0, 0);
+    r.pelvis.rotation.set(0, 0, 0);
+    r.torso.rotation.set(0.05, 0, 0); r.head.rotation.set(0.55, 0, 0);
+    // 自由泳划臂
+    r.armL.sh.rotation.set(sA * 1.7 - 1.2, 0, -0.35); r.armR.sh.rotation.set(sB * 1.7 - 1.2, 0, 0.35);
+    r.armL.el.rotation.set(-0.35, 0, 0); r.armR.el.rotation.set(-0.35, 0, 0);
+  } else if (st === 'ws') {
+    m.root.rotation.set(-(FW.wPitch || 0) - 0.06, P.yaw, -(FW.wRoll || 0));
+    r.legL.hip.rotation.set(0.10, 0, 0.24); r.legR.hip.rotation.set(0.10, 0, -0.24);
+    r.legL.knee.rotation.set(0.12, 0, 0); r.legR.knee.rotation.set(0.12, 0, 0);
+    r.pelvis.rotation.set(0, 0, 0);
+    r.torso.rotation.set(-0.10, 0, 0); r.head.rotation.set(-0.55, 0, 0);
+    r.armL.sh.rotation.set(-0.28, 0, -1.38); r.armR.sh.rotation.set(-0.28, 0, 1.38);
+    r.armL.el.rotation.set(-0.16, 0, 0); r.armR.el.rotation.set(-0.16, 0, 0);
+  } else if (st === 'mount') {
+    const mt = FW.mount; const type = mt ? mt.type : 'bike';
+    if (type === 'glider') {
+      m.root.rotation.set(-0.1 + (FW.glSpd ? 0 : 0), P.yaw, -(FW.glRoll || 0) * 0.7);
+      r.legL.hip.rotation.set(0.30, 0, 0.10); r.legR.hip.rotation.set(0.05, 0, -0.10);
+      r.legL.knee.rotation.set(0.85, 0, 0); r.legR.knee.rotation.set(0.5, 0, 0);
+      r.pelvis.rotation.set(0, 0, 0);
+      r.torso.rotation.set(0.15, 0, 0); r.head.rotation.set(-0.15, 0, 0);
+      r.armL.sh.rotation.set(-2.42, 0, -0.26); r.armR.sh.rotation.set(-2.42, 0, 0.26);
+      r.armL.el.rotation.set(-0.28, 0, 0); r.armR.el.rotation.set(-0.28, 0, 0);
+    } else if (type === 'sled') {
+      m.root.rotation.set(0, P.yaw, -steer * 0.2);
+      r.legL.hip.rotation.set(-1.45, 0, 0.06); r.legR.hip.rotation.set(-1.45, 0, -0.06);
+      r.legL.knee.rotation.set(0.4, 0, 0); r.legR.knee.rotation.set(0.4, 0, 0);
+      r.pelvis.rotation.set(0, 0, 0);
+      r.torso.rotation.set(0.16, -steer * 0.22, steer * 0.2); r.head.rotation.set(-0.06, steer * 0.3, 0);
+      r.armL.sh.rotation.set(-0.95, 0, -0.2); r.armR.sh.rotation.set(-0.95, 0, 0.2);
+      r.armL.el.rotation.set(0.2, 0, 0); r.armR.el.rotation.set(0.2, 0, 0);
+    } else {
+      const moto = type === 'moto';
+      m.root.position.y = P.y + (moto ? 0.12 : 0.02);
+      m.root.rotation.set(0, P.yaw, -steer * 0.34);
+      r.legL.hip.rotation.set(moto ? -1.05 : -0.95, 0, 0.16); r.legR.hip.rotation.set(moto ? -1.05 : -0.95, 0, -0.16);
+      r.legL.knee.rotation.set(1.15, 0, 0); r.legR.knee.rotation.set(1.15, 0, 0);
+      r.pelvis.rotation.set(0.05, 0, 0);
+      r.torso.rotation.set(moto ? 0.34 : 0.26, -steer * 0.12, steer * 0.2); r.head.rotation.set(-0.2, steer * 0.18, 0);
+      r.armL.sh.rotation.set(-1.02, 0, -0.2); r.armR.sh.rotation.set(-1.02, 0, 0.2);
+      r.armL.el.rotation.set(0.22, 0, 0); r.armR.el.rotation.set(0.22, 0, 0);
+    }
+  }
+}
+
+/* 背包关闭按钮 */
+(function initBagUI() {
+  const c = document.getElementById('bagClose');
+  if (c) c.addEventListener('click', e => { e.preventDefault(); closeBag(); });
+})();

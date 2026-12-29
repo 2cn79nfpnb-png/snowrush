@@ -36,18 +36,22 @@ function mergeGeos(list) {
   let total = 0;
   for (const g of list) total += g.attributes.position.count;
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+  const hasUv = list.every(g => !!g.attributes.uv);
+  const uv = hasUv ? new Float32Array(total * 2) : null;
   let o = 0;
   for (const g of list) {
     const n = g.attributes.position.count;
     pos.set(g.attributes.position.array, o * 3);
     nor.set(g.attributes.normal.array, o * 3);
     if (g.attributes.color) col.set(g.attributes.color.array, o * 3);
+    if (hasUv) uv.set(g.attributes.uv.array, o * 2);
     o += n;
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (hasUv) out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return out;
 }
 function softDotTexture() {
@@ -1184,8 +1188,9 @@ function updateWorld(dt, camPos, time) {
   // 降雪粒子
   const S = W.snow;
   if (S) {
-    S.pts.visible = G.weather > 0 && !W.ink;
-    if (G.weather > 0 && !W.ink) {
+    const snowBiome = (typeof biomeOf !== 'function') || biomeOf(G.map) === 'snow';
+    S.pts.visible = G.weather > 0 && !W.ink && snowBiome;
+    if (G.weather > 0 && !W.ink && snowBiome) {
       const spd = G.weather === 2 ? 1.7 : 1.0;
       S.pts.material.size = G.weather === 2 ? 0.30 : 0.22;
       const cnt = S.count;
@@ -1449,6 +1454,10 @@ function initWorld(canvas) {
   buildSky(scene);
   buildTerrain(scene);
   buildFarRange(scene);
+  // —— 雪地专属物件收集：切到草原 / 森林大地图时整组隐藏（W.snowObjs） ——
+  const snowObjs = [];
+  const _sceneAdd = scene.add.bind(scene);
+  scene.add = (...objs) => { for (const o of objs) snowObjs.push(o); return _sceneAdd(...objs); };
   buildForest(scene);
   buildRocks(scene);
   buildVillage(scene);
@@ -1463,6 +1472,8 @@ function initWorld(canvas) {
   buildSnow(scene, camera);
   buildSpray(scene);
   buildSnowmobile(scene);
+  scene.add = _sceneAdd;
+  W.snowObjs = snowObjs.filter(o => o && !(W.snow && o === W.snow.pts) && !(W.spray && o === W.spray.pts));
 
   // 角色脚下贴片阴影（真实阴影开启后仅作极弱的接触暗部补充）
   const shGeo = new THREE.CircleGeometry(1, 18); shGeo.rotateX(-Math.PI / 2);

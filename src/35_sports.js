@@ -9,7 +9,11 @@ const SPORTS = [
   { id: 'climb', sport: 'climb', icon: '🧗', name: '绝壁攀岩', desc: '110 米岩壁 · 体力与锚点' },
   { id: 'wingsuit', sport: 'wingsuit', icon: '🪽', name: '翼装峡谷', desc: '高空俯冲 · 穿环飞行' },
   { id: 'paraglide', sport: 'paraglide', icon: '🪂', name: '滑翔伞', desc: '热气流盘升 · 伞翼与吊带' },
-  { id: 'freefly', sport: 'paraglide', icon: '🕊', name: '自由飞行', desc: '3072m 开放雪山 · 13 地标 · 4 伞友陪飞' },
+  { id: 'freefly', sport: 'paraglide', icon: '🕊', name: '自由飞行', desc: '3072m 开放雪山 · 13 地标 · 18 热气流' },
+  { id: 'skydive', sport: 'skydive', icon: '🪂', name: '高空跳伞', desc: '820m 自由落体 · 开伞滑翔' },
+  { id: 'grass', sport: 'foot', icon: '🌿', name: '苍翠草原', desc: '3000m 大地图 · 湖泊 · 可爬可砍的大树' },
+  { id: 'forest', sport: 'foot', icon: '🌲', name: '远古森林', desc: '3000m 大地图 · 古树王 · 密林湖泊' },
+  { id: 'snowfoot', sport: 'foot', icon: '🥾', name: '雪山徒步', desc: '下地走路 · 爬树 · 捡载具 · 滑翔' },
 ];
 
 const _CLIMB = { cx: 200, cz: 1215, w: 46, h: 110, d: 20 };
@@ -432,8 +436,15 @@ function placeForSport() {
     P.pgSpiralT = 0; P.pgSpiralOn = false; P.pgFlyT = 0;
     P.boostT = 0; P.boostE = 1;
     if (G.map !== 'freefly') for (const r of pg.rings) { r.got = false; r.mesh.material.color.set(0xffd23f); }
-    if (window.palsReset) palsReset();
     if (window.resetTrack) resetTrack();
+    return;
+  }
+  if (G.sport === 'foot' && window.footPlaceAt) {
+    footPlaceAt();
+    return;
+  }
+  if (G.sport === 'skydive' && window.skydivePlace) {
+    skydivePlace();
     return;
   }
   placePlayer(G.spawnAt);
@@ -456,12 +467,21 @@ function applySportVisual() {
     W.pg.wing.position.set(0, 5.53, 0);
     W.pg.wing.traverse(o => { if (o.isMesh) { o.frustumCulled = false; } });
   }
+  if (G.sport === 'skydive' && W.pg && W.pg.wing) {
+    P.model.root.add(W.pg.wing);
+    W.pg.wing.visible = false;
+    W.pg.wing.position.set(0, 5.53, 0);
+    W.pg.wing.traverse(o => { if (o.isMesh) { o.frustumCulled = false; } });
+  }
+  if (G.sport === 'foot' && window.applyFootVisual) applyFootVisual();
 }
 
 function chooseMap(id) {
   const m = SPORTS.find(s => s.id === id) || SPORTS[0];
   const prevMap = G.map;
   G.map = m.id; G.sport = m.sport;
+  if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { console.warn('applyBiomeScene', e); } }
+  if (G.sport === 'foot' && window.closeBag) { try { closeBag(); } catch (e) { } }
   if (window.MIS && HUD && HUD.endMission) HUD.endMission(null);
   if (m.id === 'freefly' && prevMap !== 'freefly' && window.resetFreefly) resetFreefly();
   placeForSport();
@@ -741,7 +761,7 @@ function updateParaglide(dt) {
   // 下沉率：配平 1.75 m/s（滑翔比 ~6.5:1）；速度杆 2.85；双刹 1.03；螺旋 +11
   let sink = 0.55 + sp * sp * 0.0092 + Math.abs(steer) * 0.35;
   if (spiral) sink += 11.2;
-  // 热气流增力：柱心最强、边缘衰减、封顶淡出（与 AI 伞友共用 pgLiftAt）
+  // 热气流增力：柱心最强、边缘衰减、封顶淡出（见 pgLiftAt）
   const lift = pgLiftAt(P.x, P.z, P.y);
   P.pgClimb = lift;
   P.vy = lift - sink;
@@ -857,7 +877,9 @@ function syncParaglideModel(dt, titleMode) {
 function updateSport(dt) {
   if (G.sport === 'climb') updateClimb(dt);
   else if (G.sport === 'wingsuit') updateWingsuit(dt);
-  else if (G.sport === 'paraglide') { updateParaglide(dt); if (window.updatePals) updatePals(dt); }
+  else if (G.sport === 'paraglide') updateParaglide(dt);
+  else if (G.sport === 'foot') { if (window.updateFoot) updateFoot(dt); }
+  else if (G.sport === 'skydive') { if (window.updateSkydive) updateSkydive(dt); }
   else updatePlayer(dt);
 }
 
@@ -901,5 +923,9 @@ function updateSportCamera(dt) {
     CAM.look.y = damp(CAM.look.y, P.y + 2.6, 8, dt);
     CAM.look.z = damp(CAM.look.z, P.z + dz * 9, 8, dt);
     CAM.fov = damp(CAM.fov, fly ? 64 + sp * 0.5 : 70, 4, dt);
+  } else if (G.sport === 'foot') {
+    if (window.footCamera) footCamera(dt);
+  } else if (G.sport === 'skydive') {
+    if (window.skydiveCamera) skydiveCamera(dt);
   }
 }

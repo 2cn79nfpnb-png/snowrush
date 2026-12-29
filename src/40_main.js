@@ -5,6 +5,8 @@
 
 const CAM = { mode: 0, shake: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, orbit: 0, orbit0: 0, lookYaw: 0, lookPitch: 0, lookHold: 0 };
 window.CAM = CAM;
+// 顶层 const 不会自动挂到 window 上：新模块里的 if (window.W) / window.G / window.P 守卫需要显式导出
+window.W = W; window.G = G; window.P = P;
 const gFPS = {
   ema: 0, ms: 16.7, hz: 0, hzObsMax: 0, hzSamples: 0, hzLocked: false,
   bufW: 0, bufH: 0, fastCnt: 0, slowCnt: 0, lastHud: 0, frames: 0, t0: 0,
@@ -239,8 +241,7 @@ function startGame() {
   // 开始探测屏幕刷新率（忽略刚进入游戏时的着色器/纹理预热帧）
   gFPS.warmup = 1.2; gFPS.hzObsMax = 0; gFPS.hzSamples = 0; gFPS.hzLocked = false; gFPS.hz = 0;
   gFPS.ema = 0; gFPS.t0 = 0; gFPS.frames = 0; gFPS.fastCnt = 0; gFPS.slowCnt = 0;
-  HUD.toast(IS_TOUCH ? '❄ 左半屏拖动开始滑行 · 右下大按钮起跳' : '❄ 欢迎来到雪境狂飙！暂停菜单里可以接挑战任务', '#9be6ff');
-  if (G.map === 'freefly') setTimeout(() => { if (G.started && G.map === 'freefly' && window.HUD) HUD.toast('🕊 自由飞行：金色光柱 = 地标（飞近发现 +300）· 蓝色光柱 = 热气流 · 4 位伞友马上就起飞陪你', '#9be6ff'); }, 4200);
+  HUD.toast(IS_TOUCH ? '❄ 左半屏拖动开始滑行 · 右下大按钮起跳' : '❄ 欢迎来到极限运动模拟器！暂停菜单里可以接挑战任务', '#9be6ff');
 }
 
 /* ---------------- 雪晶自由收集 ---------------- */
@@ -353,7 +354,6 @@ function frame(now) {
     if (G.sport === 'snow') {
       for (let i = 0; i < steps; i++) updatePlayer(dt / steps);
       updateNPCs(dt);
-      if (window.updateBuddies) updateBuddies(dt);
       updatePhysics(dt, true);
       if (window.MIS) HUD.tickMission(dt);
       checkFreeCrystals();
@@ -373,6 +373,7 @@ function frame(now) {
     }
     HUD.update(dt);
     audioUpdate(dt);
+    if (window.updateMP) { try { updateMP(dt); } catch (e) { } }
   }
   updateWorld(dt, CAM.pos, G.time);
   // 太阳阴影相机跟随：以骑手前方地面为焦点
@@ -416,7 +417,7 @@ function bindKeyboard() {
       case 'e': doSpin(1); break;
       case 'z': doFlip(1); break;
       case 'x': doFlip(-1); break;
-      case 'b': doBoardFlip(); break;
+      case 'b': if (G.sport === 'foot') { if (window.toggleBag) toggleBag(); } else doBoardFlip(); break;
       case 'f': interactAction(); break;
       case 'v': toggleCamera(); break;
       case 't': applyTimeOfDay(G.timeOfDay + 1); HUD.onRideChanged(); HUD.toast('🕐 ' + TOD[G.timeOfDay].name, '#9be6ff'); break;
@@ -494,13 +495,13 @@ async function boot() {
     initTrack(W.scene);
     initNPCs(W.scene);
     if (window.buildFreeflyZone) buildFreeflyZone(W.scene);
-    if (window.initPals) initPals(W.scene);
-    if (window.initBuddies) initBuddies(W.scene);
     initPhysics(W.scene);
+    if (window.ensureBiome) ensureBiome('snow');
     applyQualityAssets();
     rebuildRiderModel(true);
     placePlayer(G.spawnAt);
     HUD.init();
+    if (window.mpInitUI) { try { mpInitUI(); } catch (e) { console.warn('mpInitUI', e); } }
     bindKeyboard();
     bindResize();
     applyShadowQuality();
@@ -524,11 +525,11 @@ async function boot() {
   } catch (err) {
     const lt = $id('loaderTxt');
     if (lt) { lt.style.color = '#ff8a7a'; lt.textContent = '启动失败：' + (err && err.message ? err.message : err); }
-    try { console.error('[SnowRush boot]', err); } catch (e) { }
+    try { console.error('[XtremeSim boot]', err); } catch (e) { }
   }
 }
 window.addEventListener('error', (ev) => {
-  try { console.error('[SnowRush error]', ev.message, ev.filename, ev.lineno); } catch (e) { }
+  try { console.error('[XtremeSim error]', ev.message, ev.filename, ev.lineno); } catch (e) { }
 });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

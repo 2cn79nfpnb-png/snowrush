@@ -54,7 +54,7 @@ const VILLAGE = { x: 120, z: 975 };
 const GRAV = 9.81;
 
 /* ---------- 地形高度函数（解析式，物理与网格共用） ---------- */
-function terrainH(x, z) {
+function terrainH_snow(x, z) {
   const t = clamp((1000 - z) / 1650, 0, 1);              // 0=山脚 1=山顶
   let h = 640 * Math.pow(t, 1.28);
   // 主峰
@@ -87,6 +87,12 @@ function terrainH(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
   if (edge > 1400) h -= (edge - 1400) * 0.08;
   return h;
+}
+/* 地形分发：草原 / 森林 / 雪山（其余模式共用雪山地形） */
+function terrainH(x, z) {
+  if (G.map === 'grass') return terrainH_grass(x, z);
+  if (G.map === 'forest') return terrainH_forest(x, z);
+  return terrainH_snow(x, z);
 }
 function terrainGrad(x, z) {
   const e = 1.6;

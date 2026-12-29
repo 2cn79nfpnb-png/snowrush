@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b1220">
-<title>雪境狂飙 SNOWRUSH</title>
+<title>极限运动模拟器 XTREME</title>
 <style>
 :root{
   --c1:#6fe3ff; --c2:#ffb347; --c3:#ff5a36; --glass:rgba(10,18,32,.55); --line:rgba(255,255,255,.14);
@@ -355,6 +355,32 @@ html.ink .trickItem{background:#fff!important;border:2px solid #000!important;bo
 html.ink .trickItem small{color:#000!important}
 /* 滑翔伞模式：小屏也显示 离地/气流/穿环 一行 */
 body.pgmode #altTxt{display:block!important}
+
+/* ===== v3.0：背包 / 联机房间 / 传送 ===== */
+#bagPanel{position:fixed;right:calc(14px + var(--safe-r));top:calc(66px + var(--safe-t));z-index:36;pointer-events:auto;width:min(340px,86vw)}
+.bagCard{background:rgba(8,17,34,.92);border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.bagTitle{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:15px;margin-bottom:6px;letter-spacing:.06em}
+.bagTitle button{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:8px;color:#fff;width:28px;height:28px;font-size:14px}
+.bagRow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)}
+.bagInfo{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bagInfo b{font-size:13px}
+.bagInfo small{font-size:10.5px;color:#a9c1da;line-height:1.35}
+.bagActs{display:flex;gap:5px;flex-shrink:0}
+.bagBtn{padding:6px 10px;border-radius:9px;font-size:11.5px;font-weight:800;background:rgba(255,210,63,.16);border:1.5px solid rgba(255,210,63,.55);color:#ffe9a8;white-space:nowrap}
+.bagBtn.on{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.25);color:#cfe2f6}
+.bagTip{margin-top:6px;font-size:10px;color:#8fa9c4;line-height:1.4}
+#mpPanel{margin-top:6px;display:flex;flex-direction:column;align-items:center}
+.mpRow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;max-width:min(780px,92vw)}
+.mpRow input{height:34px;padding:0 10px;border-radius:10px;border:1.5px solid rgba(255,255,255,.18);background:rgba(8,16,30,.72);color:#eaf3ff;font-size:12.5px;font-weight:700;outline:none}
+.mpRow input:focus{border-color:var(--c1)}
+#mpAddr{width:min(300px,80vw)} #mpRoom{width:110px;text-transform:uppercase} #mpName{width:96px}
+.mpRow button{height:34px;padding:0 14px;border-radius:10px;font-size:12.5px;font-weight:800;background:rgba(255,255,255,.085);border:1.5px solid rgba(255,255,255,.2);color:#eaf3ff}
+#mpCreate{background:linear-gradient(180deg,#5ad1ff,#2f8fd8)!important;color:#04121f!important;border-color:#bfe9ff!important}
+#mpStatus{margin-top:5px;font-size:11.5px;color:#9be6ff;text-align:center;max-width:min(780px,92vw)}
+.pTelLab{display:flex;align-items:center;font-size:12px;font-weight:900;color:#ffd23f;letter-spacing:.08em;padding:2px 2px 0;width:100%;margin-top:4px}
+#mpChip{display:none;background:rgba(20,80,120,.6);border-color:#5ad1ff;color:#c8f0ff}
+html.ink #bagPanel .bagCard,html.ink #mpPanel .mpRow input{background:#fff!important;color:#000!important;border:2px solid #000!important}
+html.ink #bagPanel *,html.ink #mpPanel *{color:#000!important;-webkit-text-fill-color:#000!important}
 </style>
 </head>
 <body>
@@ -362,22 +388,23 @@ body.pgmode #altTxt{display:block!important}
 
 <!-- ================= 加载层 ================= -->
 <div id="loader">
-  <div class="lLogo">雪境狂飙</div>
-  <div class="lEn">SNOWRUSH · ALPINE OPEN WORLD</div>
+  <div class="lLogo">极限运动模拟器</div>
+  <div class="lEn">XTREME SPORTS SIMULATOR</div>
   <div id="loaderBar"><div id="loaderFill"></div></div>
   <div id="loaderTxt">正在唤醒雪山…</div>
-  <div id="loaderTip">v3.0 电影级：高清写实材质 · 物理碰撞 · 4K / 240Hz 支持 · 建议横屏游玩</div>
+  <div id="loaderTip">v3.0 极限运动模拟器：雪山 / 草原 / 森林大地图 · 爬树砍树 · 游泳 · 跳伞 · 滑翔 · 联机</div>
 </div>
 
 <!-- ================= HUD ================= -->
 <div id="hud" class="hidden">
   <div id="hudTL">
-    <div id="brandChip"><span>❄</span>雪境狂飙 <span style="color:#ffd23f">SNOWRUSH</span></div>
+    <div id="brandChip"><span>🏔</span>极限运动 <span style="color:#ffd23f">XTREME</span></div>
     <div id="stateChip">
       <div class="miniChip" id="rideChip">⛷ 双板</div>
       <div class="miniChip" id="todChip">☀️ 正午</div>
       <div class="miniChip" id="wxChip">🌨 小雪</div>
       <div class="miniChip" id="crystalChip">❄ 0/12</div>
+      <div class="miniChip" id="mpChip"></div>
     </div>
     <div id="miniWrap"><canvas id="mini" width="304" height="304"></canvas><div id="miniN">N↑</div></div>
   </div>
@@ -429,13 +456,22 @@ body.pgmode #altTxt{display:block!important}
     <button class="tbtn" id="bInteract"><span id="bInteractTxt">🚡 缆车</span></button>
   </div>
 
+  <!-- 背包（徒步探索模式 · 触屏按钮🎒 / 键盘 B 开关） -->
+  <div id="bagPanel" class="hidden">
+    <div class="bagCard">
+      <div class="bagTitle"><span>🎒 背包</span><button id="bagClose" class="pe">✕</button></div>
+      <div id="bagRows"></div>
+      <div class="bagTip">只有翼装、滑雪板、滑翔伞和武器能放进背包 · 自行车 / 摩托 / 雪橇 / 滑翔机只能骑上，下车留在原地，不能带走</div>
+    </div>
+  </div>
+
   <button id="bPause" class="pe" aria-label="暂停">⏸</button>
 </div>
 
 <!-- ================= 开始界面 ================= -->
 <div id="start" class="hidden">
   <div class="sLogo">
-    <div class="logo"><div class="logo-cn">雪境狂飙</div><div class="logo-en">SNOWRUSH</div></div>
+    <div class="logo"><div class="logo-cn">极限运动模拟器</div><div class="logo-en">XTREME SPORTS SIMULATOR</div></div>
     <div class="tag" id="tagLine">电影级写实开放雪山 · 高清材质 · 物理碰撞 · 单板 / 双板 / 雪橇 / 滑板 / 雪地摩托 · 4K 240Hz</div>
   </div>
   <div class="sRide">
@@ -454,10 +490,22 @@ body.pgmode #altTxt{display:block!important}
       <div class="sHalf"><div class="secTitle">画质与帧率</div><div id="optRow"></div></div>
     </div>
   </div>
+  <div id="mpPanel">
+    <div class="secTitle">🌐 联机房间 · 局域网 / IPv6 独立 IP（先在电脑上运行 server/room-server.mjs）</div>
+    <div class="mpRow">
+      <input id="mpAddr" placeholder="服务器地址：192.168.3.5 或 [240e:…::1]:8787" autocomplete="off" spellcheck="false" />
+      <input id="mpRoom" placeholder="房间码" maxlength="8" autocomplete="off" spellcheck="false" />
+      <input id="mpName" placeholder="昵称" maxlength="12" autocomplete="off" spellcheck="false" />
+      <button id="mpCreate" class="pe">创建房间</button>
+      <button id="mpJoin" class="pe">加入房间</button>
+      <button id="mpLeave" class="pe">断开</button>
+    </div>
+    <div id="mpStatus">未联机 · 填服务器地址后点「创建房间」自动生成房间码；朋友填同一地址 + 房间码点「加入房间」</div>
+  </div>
   <div class="sGo">
-    <button id="btnStart">开始滑行 ▶</button>
+    <button id="btnStart">开始冒险 ▶</button>
     <div id="startTips">
-      <span id="kbdTips"><b>A</b><b>D</b> 转弯 · <b>W</b> 压低加速/蹬雪/油门 · <b>S</b> 刹车 · <b>Shift</b> 氮气加速 · <b>空格</b> 按住蓄力跳 · <b>Q</b><b>E</b> 转体 · <b>Z</b> 空翻 · <b>C</b> 抓板 · <b>B</b> 翻板 · <b>F</b> 缆车/上车 · <b>V</b> 视角 · <b>T</b> 时段 · <b>Y</b> 天气 · <b>R</b> 回出生点 · <b>Esc</b> 暂停</span>
+      <span id="kbdTips"><b>A</b><b>D</b> 转弯 · <b>W</b> 压低加速/蹬雪/油门 · <b>S</b> 刹车 · <b>Shift</b> 氮气加速 · <b>空格</b> 按住蓄力跳 · <b>Q</b><b>E</b> 转体 · <b>Z</b> 空翻 · <b>C</b> 抓板 · <b>B</b> 翻板 · <b>F</b> 互动/上车 · 徒步模式 <b>B</b> 背包 · <b>V</b> 视角 · <b>T</b> 时段 · <b>Y</b> 天气 · <b>R</b> 回出生点 · <b>Esc</b> 暂停</span>
       <span id="touchTips">📱 横屏游玩：左半屏按住拖动 = 第一摇杆转向（上推压低 / 下拉刹车）· 右半屏空白处按住拖动 = 第二摇杆转视角（松手自动回正）· ⚡加速键 = 按住氮气冲刺 · 右下大按钮 = 蓄力跳 · ↺ ↻ 转体、🤸 空翻、✊ 抓板 · 画质可选「低配」档</span>
     </div>
   </div>
@@ -474,6 +522,10 @@ body.pgmode #altTxt{display:block!important}
     <div class="pSec">
       <h3>地图 / 极限运动</h3>
       <div class="pRow" id="pMapRow"></div>
+    </div>
+    <div class="pSec" id="pTelBox">
+      <h3>🌀 传送 · 大地图任意地点</h3>
+      <div class="pRow" id="pTelRow"></div>
     </div>
     <div class="pSec" id="pRideBox">
       <h3>雪具 / 载具</h3>
