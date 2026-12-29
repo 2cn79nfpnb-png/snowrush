@@ -372,7 +372,7 @@ function buildBiomeFlora(biome) {
     q.setFromEuler(new THREE.Euler(0, ry, 0)); s.set(sc, sc * (0.8 + rng() * 0.4), sc); pv.set(x, h - 0.25 * sc, z);
     m4.compose(pv, q, s); rInst.setMatrixAt(i, m4);
   }
-  rInst.instanceMatrix.needsUpdate = true; rInst.castShadow = true; rInst.frustumCulled = false; g.add(rInst);
+  rInst.instanceMatrix.needsUpdate = true; rInst.castShadow = false; rInst.frustumCulled = false; g.add(rInst);
 
   // 氛围针叶林（森林密、草原稀）
   const sGeo = simpleTreeGeo();
@@ -418,7 +418,7 @@ function buildBiomeFlora(biome) {
     const v = 0.82 + rng() * 0.3; c.setRGB(v * 0.95, v, v * 0.92); sInst.setColorAt(i, c);
   }
   sInst.instanceMatrix.needsUpdate = true; if (sInst.instanceColor) sInst.instanceColor.needsUpdate = true;
-  sInst.castShadow = true; sInst.frustumCulled = false; g.add(sInst);
+  sInst.castShadow = false; sInst.frustumCulled = false; g.add(sInst);   // v3.1：氛围针叶林不投影（1900 实例 × 每帧阴影 pass 太亏），可交互大树/玩家/载具照常投影
   return g;
 }
 
@@ -437,7 +437,7 @@ function pickupTemplate(type) {
   if (!_PICK_TMPL) _PICK_TMPL = {};
   if (_PICK_TMPL[type]) return _PICK_TMPL[type];
   const g = new THREE.Group();
-  const add = (geo, color, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, lam(color)); m.position.set(x || 0, y || 0, z || 0); if (rx) m.rotation.x = rx; if (ry) m.rotation.y = ry; if (rz) m.rotation.z = rz; m.castShadow = true; g.add(m); return m; };
+  const add = (geo, color, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, lam(color)); m.position.set(x || 0, y || 0, z || 0); if (rx) m.rotation.x = rx; if (ry) m.rotation.y = ry; if (rz) m.rotation.z = rz; m.castShadow = false; g.add(m); return m; };
   const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const C = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s || 10);
   if (type === 'bike') {

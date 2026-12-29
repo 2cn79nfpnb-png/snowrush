@@ -33,8 +33,8 @@ function applyResolution() {
   if (!W.renderer) return;
   const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
   const q = qualityProfile();
-  let pr = q.pr;
-  if (G.quality === 'auto') pr = clamp(q.pr * RES.dyn, 0.5, 3.2);
+  // v3.1：所有画质档都吃动态分辨率（RES.dyn 0.5~1）：设备扛不住时自动降内部渲染分辨率保帧率，而不是卡成幻灯片
+  const pr = clamp(q.pr * RES.dyn, 0.4, 6.0);
   RES.pr = pr;
   W.renderer.setPixelRatio(pr);
   W.renderer.setSize(cw, ch, false);
@@ -44,6 +44,7 @@ function applyResolution() {
     POST.enabled = q.post;
     resizePost(bw, bh);
   }
+  if (FG.ok) resizeFG(bw, bh);
   if (W.camera) { W.camera.aspect = cw / ch; W.camera.updateProjectionMatrix(); }
 }
 
@@ -286,22 +287,22 @@ function measureFPS(now, dtPres, isReal, dtReal) {
         }
       }
     }
-    // 自动画质：保帧率（开了帧生成时，慢帧门限收紧到 93%，并且真实帧得有富余才敢升分辨率）
-    if (G.quality === 'auto' && G.started && !G.paused && gFPS.warmup <= 0) {
+    // 动态分辨率：保帧率（所有画质档都生效；开了帧生成时慢帧门限收紧到 93%，真实帧得有富余才敢升回去）
+    if (G.started && !G.paused && gFPS.warmup <= 0) {
       const target = G.maxFPS || gFPS.hz || 60;
       const fgOn = G.fg.on && FG.hasPrev;
       if (fps < target * (fgOn ? 0.93 : 0.86)) {
         gFPS.slowCnt++; gFPS.fastCnt = 0;
-        if (gFPS.slowCnt >= 2 && RES.dyn > 0.56) { RES.dyn = Math.max(0.55, RES.dyn * 0.88); gFPS.slowCnt = 0; applyResolution(); }
+        if (gFPS.slowCnt >= 2 && RES.dyn > 0.5) { RES.dyn = Math.max(0.5, RES.dyn * 0.86); gFPS.slowCnt = 0; applyResolution(); }
       } else if (fps > target * 0.975 && (!fgOn || gFPS.realFps > (target / (G.fg.mul || 2)) * 1.12)) {
         gFPS.fastCnt++; gFPS.slowCnt = 0;
-        if (gFPS.fastCnt >= 4 && RES.dyn < 1) { RES.dyn = Math.min(1, RES.dyn * 1.045); gFPS.fastCnt = 0; applyResolution(); }
+        if (gFPS.fastCnt >= 5 && RES.dyn < 1) { RES.dyn = Math.min(1, RES.dyn * 1.05); gFPS.fastCnt = 0; applyResolution(); }
       } else { gFPS.fastCnt = 0; gFPS.slowCnt = 0; }
     }
   }
   if (G.showFPS && now - gFPS.lastHud > 220) {
     gFPS.lastHud = now;
-    let extra = G.quality === 'auto' ? '自动' : QUAL_NAMES[G.quality];
+    let extra = (G.quality === 'auto' ? '自动' : QUAL_NAMES[G.quality]) + (RES.dyn < 0.985 ? ` · 动态${Math.round(RES.dyn * 100)}%` : '');
     if (G.fg.on && FG.hasPrev) extra = `🎞 帧生成${G.fg.mul}× 实${Math.round(gFPS.realFps)}+成${Math.round(gFPS.genFps)} · ` + extra;
     HUD.updateFPS(gFPS.ema || 60, gFPS.ms, gFPS.bufW, gFPS.bufH, gFPS.hz, RES.pr, extra);
   }
@@ -387,6 +388,7 @@ function frame(now) {
     FG.commit(W.camera, now);
     FG.real++;
   } else {
+    if (FG.hasPrev) FG.hasPrev = false;   // 暂停 / 标题页 / 切图：作废上一对帧，免得恢复后拿旧帧插值出重影
     renderPost(W.scene, W.camera, G.time, dt);
   }
 }

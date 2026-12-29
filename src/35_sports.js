@@ -56,17 +56,34 @@ function buildClimbZone(scene) {
   const holdGeo = new THREE.OctahedronGeometry(0.5, 0);
   const rng = mulberry32(777);
   const holdMats = HOLD_COL.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.05 }));
+  // v3.1：约 350 个岩点原本是 350 个独立 Mesh（350 次 draw call / 帧）→ 按颜色分 6 组 InstancedMesh
+  const holdList = [];
   for (let y = 2.0; y < _CLIMB.h - 1.5; y += 2.1) {
     const cols = 6 + Math.floor(rng() * 3);
     for (let i = 0; i < cols; i++) {
       const hx = _CLIMB.cx + ((i + 0.5) / cols - 0.5) * _CLIMB.w * 0.86 + (rng() - 0.5) * 3.2;
       const hy = baseY + y + (rng() - 0.5) * 1.6;
       const hs = 0.15 + rng() * 0.16;
-      const m = new THREE.Mesh(holdGeo, holdMats[Math.floor(rng() * holdMats.length)]);
-      m.position.set(hx, hy, frontZ - 0.12 + rng() * 0.08);
-      m.scale.set(hs * 1.35, hs * 0.95, 0.62); m.rotation.set((rng() - 0.5) * 0.5, 0, (rng() - 0.5) * 1.6); m.castShadow = false;
-      g.add(m);
+      holdList.push({
+        ci: Math.floor(rng() * holdMats.length),
+        x: hx, y: hy, z: frontZ - 0.12 + rng() * 0.08,
+        rx: (rng() - 0.5) * 0.5, rz: (rng() - 0.5) * 1.6,
+        sx: hs * 1.35, sy: hs * 0.95,
+      });
     }
+  }
+  const _hd = new THREE.Object3D();
+  for (let ci = 0; ci < holdMats.length; ci++) {
+    const mine = holdList.filter(h => h.ci === ci);
+    if (!mine.length) continue;
+    const im = new THREE.InstancedMesh(holdGeo, holdMats[ci], mine.length);
+    for (let k = 0; k < mine.length; k++) {
+      const h = mine[k];
+      _hd.position.set(h.x, h.y, h.z); _hd.rotation.set(h.rx, 0, h.rz); _hd.scale.set(h.sx, h.sy, 0.62);
+      _hd.updateMatrix(); im.setMatrixAt(k, _hd.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.frustumCulled = false;
+    g.add(im);
   }
   // 顶部平台 + 旗帜 + 奖杯
   const deck = new THREE.Mesh(new THREE.BoxGeometry(_CLIMB.w + 2, 1.3, 10), new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.85 }));

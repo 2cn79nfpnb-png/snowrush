@@ -5,35 +5,50 @@
  * ===================================================================== */
 const POST = {
   ok: false, w: 0, h: 0, bw: 0, bh: 0,
-  sceneRT: null, bloomA: null, bloomB: null,
+  sceneRT: null, sceneRT2: null, dualOn: false, depthOK: false,
+  bloomA: null, bloomB: null,
   quadScene: null, quadCam: null, quad: null,
   mBright: null, mBlur: null, mComp: null,
-  msaa: 4, useFxaa: false,
+  msaa: 0, useFxaa: true,   // v3.1：不再用 4× MSAA（手机 GPU 4× 带宽太贵）→ 普通 RT + FXAA；顺带拿到深度贴图给帧生成用
   exposure: 1.0, bloomStr: 0.30, vig: 0.42, grain: 0.028, sat: 1.06, contrast: 1.04,
   grad: { r: 1.0, g: 1.0, b: 1.0 },
-  budget: 1,   // 后期分辨率占渲染缓冲比例（动态分辨率下降低泛光成本）
+  budget: 1,
 };
+
+/* 场景 RT 工厂：WebGL2 下挂一张深度贴图（帧生成的深度重投影要用） */
+function _mkSceneRT(w, h, withDepth) {
+  const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
+  rt.texture.generateMipmaps = false;
+  if (withDepth && POST.depthOK) {
+    try {
+      const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+      dt.minFilter = THREE.NearestFilter; dt.magFilter = THREE.NearestFilter;
+      rt.depthTexture = dt;
+    } catch (e) { rt.depthTexture = null; }
+  }
+  return rt;
+}
+function _sizeSceneRT(rt, w, h) {
+  if (!rt) return;
+  if (rt.depthTexture) { rt.depthTexture.image.width = w; rt.depthTexture.image.height = h; }
+  rt.setSize(w, h);
+}
+/* 帧生成开启/关闭时调用：开 → 多分一块带深度的场景 RT 做 ping-pong；关 → 释放 */
+function postSetDual(on) {
+  if (!POST.ok) return;
+  on = !!on && POST.depthOK;
+  if (on && !POST.sceneRT2) POST.sceneRT2 = _mkSceneRT(Math.max(2, POST.w || 2), Math.max(2, POST.h || 2), true);
+  if (!on && POST.sceneRT2) { if (POST.sceneRT2.depthTexture) POST.sceneRT2.depthTexture.dispose(); POST.sceneRT2.dispose(); POST.sceneRT2 = null; }
+  POST.dualOn = on;
+}
 
 const _POST_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 function initPost() {
   const r = W.renderer;
-  const isGL2 = r.capabilities.isWebGL2;
-  POST.msaa = 4;
-  try {
-    if (isGL2 && THREE.WebGLMultisampleRenderTarget) {
-      const rt = new THREE.WebGLMultisampleRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
-      rt.samples = 4;
-      rt.texture.generateMipmaps = false;
-      POST.sceneRT = rt;
-      POST.useFxaa = false;
-    }
-  } catch (e) { POST.sceneRT = null; }
-  if (!POST.sceneRT) {
-    POST.sceneRT = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
-    POST.sceneRT.texture.generateMipmaps = false;
-    POST.useFxaa = true;
-  }
+  POST.depthOK = !!r.capabilities.isWebGL2;
+  POST.msaa = 0; POST.useFxaa = true;
+  POST.sceneRT = _mkSceneRT(4, 4, true);
   const bopt = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false };
   POST.bloomA = new THREE.WebGLRenderTarget(2, 2, bopt);
   POST.bloomB = new THREE.WebGLRenderTarget(2, 2, bopt);
@@ -152,7 +167,8 @@ function resizePost(sw, sh) {
   sw = Math.max(2, Math.round(sw)); sh = Math.max(2, Math.round(sh));
   if (POST.w === sw && POST.h === sh) return;
   POST.w = sw; POST.h = sh;
-  POST.sceneRT.setSize(sw, sh);
+  _sizeSceneRT(POST.sceneRT, sw, sh);
+  _sizeSceneRT(POST.sceneRT2, sw, sh);
   const bw = Math.max(2, Math.round(sw / 4)), bh = Math.max(2, Math.round(sh / 4));
   POST.bw = bw; POST.bh = bh;
   POST.bloomA.setSize(bw, bh); POST.bloomB.setSize(bw, bh);
@@ -168,13 +184,14 @@ function renderPost(scene, camera, time, dt, target) {
   const r = W.renderer;
   const outT = target || null;
   if (!POST.ok || !POST.enabled) { r.setRenderTarget(outT); r.clear(); r.render(scene, camera); return; }
-  // 1) 场景 → MSAA RT
-  r.setRenderTarget(POST.sceneRT);
+  // 1) 场景 → RT（帧生成开启时与 FG.rt 同下标 ping-pong，保证 A/B 两帧各自带一份深度贴图）
+  const srt = (target && POST.dualOn && POST.sceneRT2) ? (FG.swap ? POST.sceneRT2 : POST.sceneRT) : POST.sceneRT;
+  r.setRenderTarget(srt);
   r.clear();
   r.render(scene, camera);
   // 2) 亮部提取（1/4 分辨率）
   POST.quad.material = POST.mBright;
-  POST.mBright.uniforms.tSrc.value = POST.sceneRT.texture;
+  POST.mBright.uniforms.tSrc.value = srt.texture;
   POST.mBright.uniforms.uTexel.value.set(1 / POST.w, 1 / POST.h);
   r.setRenderTarget(POST.bloomA);
   r.render(POST.quadScene, POST.quadCam);
@@ -195,7 +212,7 @@ function renderPost(scene, camera, time, dt, target) {
   // 4) 合成到屏幕
   POST.quad.material = POST.mComp;
   const u = POST.mComp.uniforms;
-  u.tScene.value = POST.sceneRT.texture;
+  u.tScene.value = srt.texture;
   u.tBloom.value = POST.bloomA.texture;
   u.uTexel.value.set(1 / POST.w, 1 / POST.h);
   u.uExposure.value = POST.exposure;

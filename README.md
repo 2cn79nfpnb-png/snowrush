@@ -7,6 +7,11 @@
 能跑步、爬山、爬树、跳跃、拿刀剑砍树（树会真的倒下）、骑自行车/越野摩托/雪橇/滑翔机、游泳、跳水、穿翼装飞行（飞行中可以「立即卸掉」）、拉滑翔伞、跳伞，
 还能**局域网 / 公网 IPv6 独立 IP 建房联机**。
 
+**v3.1 性能优化 + 重影修复**：
+- **重影**：帧生成 v2 改为「相机 + 深度重投影」——每帧记录相机位姿和逆投影矩阵，合成中间帧时用 A 帧深度贴图把每个像素还原成世界坐标、再按中间相机反投影（平移 + 旋转都对齐；动态物体两帧对不上 → 直接贴最近的真帧，不再糊成双影）。另外修了「启动时从存档恢复帧生成但离屏 RT 没建 → 实际不生效 / 尺寸错位」的接线 bug，暂停 / 切图后也会作废上一对帧。
+- **性能**：后期管线去掉 4× MSAA（手机 GPU 带宽大头）改 FXAA + 顺带产出深度贴图；**动态分辨率对所有画质档生效**（扛不住自动降内部渲染分辨率、富余再升回，HUD 显示「动态 xx%」）；针叶林 / 岩石 / 拾取物关闭阴影投射（省掉上千次阴影 pass drawcall）；攀岩岩点约 350 个独立 Mesh 合成 6 个 InstancedMesh。
+- 在无头 SwiftShader 上对比：森林「极简」3.4 → 4.7 fps、雪山「极简」3.1 → 3.8 fps、雪山 drawcall 954 → 610（软件渲染只作前后对比，不代表真机帧率）。
+
 ![标题页 · 草原地图](shots/v30_title_grass.png)
 
 | 草原 · 镜月湖跳水崖 | 草原 · 穿翼装飞下悬崖 |
@@ -110,8 +115,8 @@ python3 build.py            # src/*.js + vendor/three.min.js + src/tex/* → dis
 
 ```bash
 cp dist/index.html apk/assets/index.html
-cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.0.0 VERSION_CODE=15 ./build_apk.sh
-# 产物：dist/极限运动模拟器-XTREME-v3.0.0-build15.apk（约 6.3 MB）
+cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.1.0 VERSION_CODE=16 ./build_apk.sh
+# 产物：dist/极限运动模拟器-XTREME-v3.1.0-build16.apk（约 6.3 MB）
 ```
 
 v3.0.0 的壳工程改动：`android:label="极限运动模拟器"`、加了 `INTERNET` 权限和 `usesCleartextTraffic="true"`（WebView 里要连 `ws://` 局域网 / IPv6 房间服务器）。壳工程要点：`minSdk 24`、`sensorLandscape` 横屏、硬件加速开、`file:///android_asset/index.html` 加载。
@@ -121,8 +126,8 @@ v3.0.0 的壳工程改动：`android:label="极限运动模拟器"`、加了 `IN
 ```
 src/
   00_boot.js          全局常量、雪地地形 terrainH_snow、按地图分发 terrainH、载具表、输入状态
-  05_post.js          后期处理（电影感色调、辉光、暗角）
-  05f_framegen.js     帧生成（2×/3× 相机重投影插帧）
+  05_post.js          后期处理（电影感色调、辉光、暗角、FXAA；WebGL2 下场景 RT 带深度贴图给帧生成用）
+  05f_framegen.js     帧生成 v2（2×/3× 深度感知重投影插帧，抗重影）
   05h_freefly.js      自由飞行大地图（13 地标 / 18 热气流）
   05l_biomes.js       草原 / 森林 大地图：解析地形、湖、悬崖、可爬可砍的大树、花石、拾取物、传送点
   05i_onfoot.js       徒步状态机：走/跳/爬树/游泳/翼装/滑翔伞/骑载具/砍树、背包面板、徒步相机
