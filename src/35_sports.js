@@ -9,6 +9,7 @@ const SPORTS = [
   { id: 'climb', sport: 'climb', icon: '🧗', name: '绝壁攀岩', desc: '110 米岩壁 · 体力与锚点' },
   { id: 'wingsuit', sport: 'wingsuit', icon: '🪽', name: '翼装峡谷', desc: '高空俯冲 · 穿环飞行' },
   { id: 'paraglide', sport: 'paraglide', icon: '🪂', name: '滑翔伞', desc: '热气流盘升 · 伞翼与吊带' },
+  { id: 'freefly', sport: 'paraglide', icon: '🕊', name: '自由飞行', desc: '3072m 开放雪山 · 13 地标 · 4 伞友陪飞' },
 ];
 
 const _CLIMB = { cx: 200, cz: 1215, w: 46, h: 110, d: 20 };
@@ -169,6 +170,7 @@ const _PG_TH = [
 
 function buildParaglideZone(scene) {
   const g = new THREE.Group();
+  const courseG = new THREE.Group(); g.add(courseG);   // 穿环航线专属（热气流 3 根 + 10 环）；自由飞行图会整组隐藏
   const baseY = terrainH(_PG.x, _PG.z);
   const deckY = baseY + 0.62;
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.85 });
@@ -259,19 +261,19 @@ function buildParaglideZone(scene) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(posA, 3));
     const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: dotTex, color: 0xf0fbff, size: 3.0, transparent: true, opacity: 0.9, depthWrite: false, sizeAttenuation: true }));
-    pts.frustumCulled = false; g.add(pts);
+    pts.frustumCulled = false; courseG.add(pts);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.95, def.r * 0.68, h, 26, 1, true),
       new THREE.MeshBasicMaterial({ map: colTex, color: 0x6cc6ff, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-    col.position.set(def.x, bot + h / 2, def.z); g.add(col);
+    col.position.set(def.x, bot + h / 2, def.z); courseG.add(col);
     // 柱脚光环：远处一眼就能找到热气流
     const baseRing = new THREE.Mesh(new THREE.TorusGeometry(def.r * 0.70, 0.62, 8, 44),
       new THREE.MeshBasicMaterial({ color: 0xb4ecff, transparent: true, opacity: 0.6, depthWrite: false }));
-    baseRing.rotation.x = Math.PI / 2; baseRing.position.set(def.x, bot - 5.5, def.z); g.add(baseRing);
+    baseRing.rotation.x = Math.PI / 2; baseRing.position.set(def.x, bot - 5.5, def.z); courseG.add(baseRing);
     // 柱身三层青色光环：飞行高度上也能一眼认出热气流位置
     for (const kf of [0.30, 0.55, 0.80]) {
       const hr = new THREE.Mesh(new THREE.TorusGeometry(def.r * 0.58, 0.55, 8, 44),
         new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0.5, depthWrite: false }));
-      hr.rotation.x = Math.PI / 2; hr.position.set(def.x, bot + h * kf, def.z); g.add(hr);
+      hr.rotation.x = Math.PI / 2; hr.position.set(def.x, bot + h * kf, def.z); courseG.add(hr);
     }
     thermals.push({ x: def.x, z: def.z, r: def.r, lift: def.lift, top: def.top, bot, h, pts, posA, angA, radA, yA, spdA, NP });
   }
@@ -286,23 +288,23 @@ function buildParaglideZone(scene) {
     const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     mesh.position.set(x, y, z);
     mesh.rotation.y = Math.atan2(x - px, z - pz);
-    g.add(mesh);
+    courseG.add(mesh);
     rings.push({ x, y, z, mesh, got: false });
   }
 
   scene.add(g);
   const pgm = buildParagliderMesh();
-  W.pg = { x: _PG.x, z: _PG.z, y: deckY, yaw: _PG.yaw, baseY, deckY, landX: _PG.landX, landZ: _PG.landZ, landR: _PG.landR, g, thermals, rings, wing: pgm.wing };
+  W.pg = { x: _PG.x, z: _PG.z, y: deckY, yaw: _PG.yaw, baseY, deckY, landX: _PG.landX, landZ: _PG.landZ, landR: _PG.landR, g, courseG, courseThermals: thermals, thermals, rings, wing: pgm.wing };
 }
 
 /* ---------------- 滑翔伞模型：冲压空气翼（22 气囊格）+ 伞绳 + 组带 + 座袋 ---------------- */
-function buildParagliderMesh() {
+function buildParagliderMesh(pal) {
   const HALF = 5.8, CH = 2.75, CELLN = 22, SUB = 4;
   const NS = CELLN * SUB + 1;
   const SEC = [0, 0.055, 0.14, 0.27, 0.43, 0.61, 0.79, 0.92, 1.0];
   const M = SEC.length, PTS = 2 * M - 2;
   const pos = new Float32Array(NS * PTS * 3), col = new Float32Array(NS * PTS * 3);
-  const PAL = [0xff5a36, 0xff8a3a, 0xffd23f, 0xf4f7fb, 0x3fa8ff, 0x2f6fe0];
+  const PAL = pal || [0xff5a36, 0xff8a3a, 0xffd23f, 0xf4f7fb, 0x3fa8ff, 0x2f6fe0];   // 可换配色（AI 伞友）
   const tmpC = new THREE.Color();
   const arc = u => -1.30 * u * u, sweep = u => -0.95 * u * u, chord = u => CH * (1 - 0.34 * u * u);
   const foil = (s, c) => {
@@ -423,12 +425,14 @@ function placeForSport() {
   }
   if (G.sport === 'paraglide' && W.pg) {
     const pg = W.pg;
+    syncSportMapMode();
     P.x = pg.x; P.z = pg.z; P.y = pg.y; P.yaw = pg.yaw;
     P.vx = P.vz = P.vy = 0; P.speed = 0; P.grounded = true; P.lift = null;
     P.pgPhase = 'ground'; P.pgT = 0; P.pgSpeed = 0; P.pgRoll = 0; P.pgPitch = 0; P.pgClimb = 0; P.pgRing = 0; P.pgSeat = 0; P.pgLanded = false;
     P.pgSpiralT = 0; P.pgSpiralOn = false; P.pgFlyT = 0;
     P.boostT = 0; P.boostE = 1;
-    for (const r of pg.rings) { r.got = false; r.mesh.material.color.set(0xffd23f); }
+    if (G.map !== 'freefly') for (const r of pg.rings) { r.got = false; r.mesh.material.color.set(0xffd23f); }
+    if (window.palsReset) palsReset();
     if (window.resetTrack) resetTrack();
     return;
   }
@@ -456,8 +460,10 @@ function applySportVisual() {
 
 function chooseMap(id) {
   const m = SPORTS.find(s => s.id === id) || SPORTS[0];
+  const prevMap = G.map;
   G.map = m.id; G.sport = m.sport;
   if (window.MIS && HUD && HUD.endMission) HUD.endMission(null);
+  if (m.id === 'freefly' && prevMap !== 'freefly' && window.resetFreefly) resetFreefly();
   placeForSport();
   applySportVisual();
   if (HUD) {
@@ -670,6 +676,7 @@ function syncWingModel(dt, steer) {
 function updateParaglide(dt) {
   const pg = W.pg; if (!pg) return;
   updatePgThermals(dt);
+  if (window.updateFreefly) updateFreefly(dt);
   const steer = clamp((KEYS.left || TOUCH.left ? 1 : 0) - (KEYS.right || TOUCH.right ? 1 : 0) - (TOUCH.steerAnalog || 0), -1, 1);
   P.jumpBufT = Math.max(0, (P.jumpBufT || 0) - dt);
   const jmp = !!(KEYS.jump || TOUCH.jump || P.jumpBufT > 0);
@@ -734,17 +741,8 @@ function updateParaglide(dt) {
   // 下沉率：配平 1.75 m/s（滑翔比 ~6.5:1）；速度杆 2.85；双刹 1.03；螺旋 +11
   let sink = 0.55 + sp * sp * 0.0092 + Math.abs(steer) * 0.35;
   if (spiral) sink += 11.2;
-  // 热气流增力：柱心最强、边缘衰减、封顶淡出
-  let lift = 0;
-  for (const th of pg.thermals) {
-    const d = Math.hypot(P.x - th.x, P.z - th.z);
-    if (d < th.r * 1.06) {
-      const core = smoothstep(th.r * 1.02, th.r * 0.20, d);
-      const hf = 1 - smoothstep(th.top - 28, th.top + 4, P.y);
-      const l = th.lift * core * Math.max(0, hf);
-      if (l > lift) lift = l;
-    }
-  }
+  // 热气流增力：柱心最强、边缘衰减、封顶淡出（与 AI 伞友共用 pgLiftAt）
+  const lift = pgLiftAt(P.x, P.z, P.y);
   P.pgClimb = lift;
   P.vy = lift - sink;
   P.x += Math.sin(P.yaw) * sp * dt;
@@ -754,13 +752,14 @@ function updateParaglide(dt) {
   P.speed = sp; P.grounded = false;
   const lim = WORLD - 90;
   if (Math.abs(P.x) > lim || Math.abs(P.z) > lim) { P.x = clamp(P.x, -lim, lim); P.z = clamp(P.z, -lim, lim); P.yaw = wrapA(P.yaw + 1.0 * dt); }
-  const ceil = pg.baseY + 240;
+  const ceil = pg.baseY + (G.map === 'freefly' ? 570 : 240);
   if (P.y > ceil) { P.y = ceil; if (P.vy > 0) P.vy = 0; }
   const pitchT = clamp(Math.atan2(-P.vy, Math.max(2.5, sp)), -0.42, 0.62);
   P.pgPitch = damp(P.pgPitch || 0, spiral ? 0.5 : pitchT, 4.5, dt);
   P.pgRoll = damp(P.pgRoll || 0, steer * (spiral ? 0.85 : 0.42 + (dnIn ? 0.15 : 0)), 4.5, dt);
-  // 穿环
-  for (const r of pg.rings) {
+  // 穿环（穿环航线） / 飞近发现地标（自由飞行）
+  if (G.map === 'freefly') checkFreeLandmarks();
+  else for (const r of pg.rings) {
     if (r.got) continue;
     if (Math.hypot(P.x - r.x, P.z - r.z) < 7.6 && Math.abs((P.y + 2.0) - r.y) < 8.0) {
       r.got = true; r.mesh.material.color.set(0x8a9bb0);
@@ -776,6 +775,22 @@ function updateParaglide(dt) {
   // 着陆：下降率 < 3.6 m/s 且速度 < 13.6 m/s 为安全
   const gy2 = terrainH(P.x, P.z);
   if (P.pgFlyT > 0.5 && P.y <= gy2 + 1.15) {
+    if (G.map === 'freefly') {
+      // 自由飞行：落到哪算哪，不设靶圈
+      if (-P.vy < 3.6 && sp < 13.6) {
+        P.pgPhase = 'landed'; P.pgLanded = true;
+        P.y = gy2; P.vy = 0; P.pgSpeed = 0; P.speed = 0; P.vx = P.vz = 0; P.pgClimb = 0; P.grounded = true;
+        if (window.HUD) HUD.toast(`🪂 平稳着陆 · 地标 ${P.pgLm || 0}/${W.free.landmarks.length} · 用时 ${(P.pgT || 0).toFixed(0)} 秒 · 按 🪂/空格 回起飞台再飞`, '#7dffb0');
+        if (window.sfxThump) sfxThump(0.45);
+      } else {
+        if (window.HUD) HUD.toast('💥 落地太重（螺旋没改出 / 速度太快）！回到起飞台', '#ff8f6b');
+        if (window.sfxThump) sfxThump(1);
+        placeForSport(); applySportVisual();
+        return;
+      }
+      syncParaglideModel(dt);
+      return;
+    }
     if (-P.vy < 3.6 && sp < 13.6) {
       P.pgPhase = 'landed'; P.pgLanded = true;
       P.y = gy2; P.vy = 0; P.pgSpeed = 0; P.speed = 0; P.vx = P.vz = 0; P.pgClimb = 0; P.grounded = true;
@@ -842,7 +857,7 @@ function syncParaglideModel(dt, titleMode) {
 function updateSport(dt) {
   if (G.sport === 'climb') updateClimb(dt);
   else if (G.sport === 'wingsuit') updateWingsuit(dt);
-  else if (G.sport === 'paraglide') updateParaglide(dt);
+  else if (G.sport === 'paraglide') { updateParaglide(dt); if (window.updatePals) updatePals(dt); }
   else updatePlayer(dt);
 }
 

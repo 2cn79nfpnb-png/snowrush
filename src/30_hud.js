@@ -131,6 +131,7 @@ const HUD = {
     };
     addGroup('画质', [['自动', 'auto'], ['4K', '4k'], ['2K', '2k'], ['1.5K', '15k'], ['流畅', 'low'], ['低配', 'lite'], ['墨水屏', 'ink']], () => G.quality, v => { G.quality = v; try { localStorage.setItem('snowrush_qual_v1', v); } catch (e) { } if (window.onQualityChanged) onQualityChanged(); try { HUD.buildOptRow(); } catch (e) { } });
     addGroup('帧率上限', [['不限', 0], ['240', 240], ['144', 144], ['120', 120], ['60', 60]], () => G.maxFPS, v => { G.maxFPS = v; });
+    addGroup('帧生成', [['关', 0], ['2×', 2], ['3×', 3]], () => (G.fg.on ? G.fg.mul : 0), v => { window.setFrameGen(v); });
     addGroup('帧率显示', [['开', true], ['关', false]], () => G.showFPS, v => { G.showFPS = v; $id('fpsPanel').style.display = v ? '' : 'none'; });
     addGroup('声音', [['开', true], ['关', false]], () => G.soundOn, v => { G.soundOn = v; });
   },
@@ -208,6 +209,12 @@ const HUD = {
       b.addEventListener('click', () => { G.maxFPS = v; HUD.refreshPause(); HUD.buildOptRow(); });
       fpsRow.appendChild(b);
     });
+    [['🎞 帧生成：关', 0], ['🎞 帧生成 2×', 2], ['🎞 帧生成 3×', 3]].forEach(([txt, v]) => {
+      const b = document.createElement('button');
+      b.className = 'pBtn'; b.dataset.fg = String(v); b.textContent = txt;
+      b.addEventListener('click', () => { window.setFrameGen(v); HUD.refreshPause(); HUD.buildOptRow(); });
+      fpsRow.appendChild(b);
+    });
     $id('btnResume').addEventListener('click', () => HUD.closePause());
     $id('btnRespawn').addEventListener('click', () => { HUD.closePause(); if (G.sport !== 'snow' && window.placeForSport) { placeForSport(); applySportVisual(); } else placePlayer(G.spawnAt); });
     $id('btnRestart').addEventListener('click', () => { HUD.closePause(); G.score = 0; G.combo = 0; HUD.endMission(null); if (G.sport !== 'snow' && window.placeForSport) { placeForSport(); applySportVisual(); } else placePlayer(G.spawnAt); });
@@ -223,7 +230,7 @@ const HUD = {
       sn.style.display = snow ? 'none' : '';
       sn.textContent = G.sport === 'climb' ? '🧗 绝壁攀岩 · 不需要载具，空手攀爬'
         : G.sport === 'wingsuit' ? '🪽 翼装峡谷 · 穿戴翼装，不需要载具'
-        : pg ? '🪂 滑翔伞 · 伞翼与座袋已穿好，不需要雪具' : '';
+        : pg ? (G.map === 'freefly' ? '🕊 自由飞行 · 没有航线，想去哪就去哪：金色光柱 = 地标 · 蓝色光柱 = 热气流 · 4 位伞友陪飞' : '🪂 滑翔伞 · 伞翼与座袋已穿好，不需要雪具') : '';
     }
     const pb = $id('pRideBox'); if (pb) pb.style.display = snow ? '' : 'none';
     const tag = $id('tagLine');
@@ -231,6 +238,7 @@ const HUD = {
       ? '电影级写实开放雪山 · 高清材质 · 物理碰撞 · 单板 / 双板 / 雪橇 / 滑板 / 雪地摩托 / 雪圈 · 4K 240Hz'
       : G.sport === 'climb' ? '绝壁攀岩 · 110 米岩壁 · 体力与锚点 · 抓跳冲刺'
       : G.sport === 'wingsuit' ? '翼装峡谷 · 高空俯冲 · 14 个穿环 · 追尾视角'
+      : G.map === 'freefly' ? '自由飞行 · 3072 m 开放雪山 · 13 个地标光柱 · 12 根热气流 · 4 位伞友陪飞'
       : '滑翔伞 · 22 格冲压伞翼 + 伞绳吊带 · 热气流盘升 · 10 环 · 靶圈着陆';
     const setTxt = (id, ic, lb) => {
       const el = $id(id); if (!el) return;
@@ -257,6 +265,7 @@ const HUD = {
     $id('pFpsRow').querySelectorAll('.pBtn').forEach(b => {
       if (b.dataset.fps !== undefined) b.classList.toggle('on', (b.dataset.fps === '1') === !!G.showFPS);
       if (b.dataset.fpslim !== undefined) b.classList.toggle('on', +b.dataset.fpslim === +G.maxFPS);
+      if (b.dataset.fg !== undefined) b.classList.toggle('on', +b.dataset.fg === (G.fg.on ? G.fg.mul : 0));
     });
     const best = G.best;
     const parts = [];
@@ -494,9 +503,16 @@ const HUD = {
     else if (G.sport === 'paraglide') {
       const nR = W.pg ? W.pg.rings.length : 10, cl = P.pgClimb || 0;
       const sp2 = (P.pgSpiralT || 0) > 0.45;
-      $id('altTxt').textContent = P.pgPhase === 'fly'
-        ? `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · ${sp2 ? '🌀 螺旋下降' : cl > 0.3 ? '热气流 +' + cl.toFixed(1) + ' m/s' : '气流 —'} · 穿环 ${P.pgRing || 0}/${nR}`
-        : `起飞场 海拔 ${Math.round(1180 + P.y)} m · 穿环 ${P.pgRing || 0}/${nR}`;
+      if (G.map === 'freefly') {
+        const nL = W.free ? W.free.landmarks.length : 13, fnd = P.pgLm || 0, palsN = PALS.flying || 0;
+        $id('altTxt').textContent = P.pgPhase === 'fly'
+          ? `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · ${sp2 ? '🌀 螺旋下降' : cl > 0.3 ? '热气流 +' + cl.toFixed(1) + ' m/s' : '气流 —'} · 地标 ${fnd}/${nL} · 伞友 ${palsN} 位在飞`
+          : `起飞场 海拔 ${Math.round(1180 + P.y)} m · 地标 ${fnd}/${nL} · 4 位伞友陪你飞`;
+      } else {
+        $id('altTxt').textContent = P.pgPhase === 'fly'
+          ? `离地 ${Math.max(0, Math.round(P.y - terrainH(P.x, P.z)))} m · ${sp2 ? '🌀 螺旋下降' : cl > 0.3 ? '热气流 +' + cl.toFixed(1) + ' m/s' : '气流 —'} · 穿环 ${P.pgRing || 0}/${nR}`
+          : `起飞场 海拔 ${Math.round(1180 + P.y)} m · 穿环 ${P.pgRing || 0}/${nR}`;
+      }
     }
     else $id('altTxt').textContent = `海拔 ${Math.round(1180 + P.y)} m · 落差 ${Math.max(0, Math.round(P.y - 7))} m`;
     let got = 0; for (const c of W.crystals) if (c.got) got++;
@@ -713,3 +729,6 @@ function interactAction() {
   if (tryBoardLift()) return;
   if (mountSnowmobile()) return;
 }
+
+/* 全局导出：各模块里都有 if (window.HUD) HUD.toast(...) 这类守卫，const 声明不会自动挂到 window 上，必须显式导出 */
+window.HUD = HUD; window.MIS = MIS;

@@ -181,6 +181,7 @@ const G = {
   ride: 'ski', outfit: 0,
   quality: 'auto',      // auto | 2k | 1.5k | low
   maxFPS: 0,            // 0=不限
+  fg: { on: false, mul: 2 },   // 帧生成：on 开关 / mul 2× 或 3×（两个真帧之间插几帧）
   showFPS: true,
   timeOfDay: 1,         // 0清晨 1正午 2黄昏 3极光夜
   weather: 1,           // 0晴 1小雪 2大雪

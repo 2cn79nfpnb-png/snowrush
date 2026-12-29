@@ -4,6 +4,7 @@
  * ===================================================================== */
 
 const CAM = { mode: 0, shake: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, orbit: 0, orbit0: 0, lookYaw: 0, lookPitch: 0, lookHold: 0 };
+window.CAM = CAM;
 const gFPS = {
   ema: 0, ms: 16.7, hz: 0, hzObsMax: 0, hzSamples: 0, hzLocked: false,
   bufW: 0, bufH: 0, fastCnt: 0, slowCnt: 0, lastHud: 0, frames: 0, t0: 0,
@@ -239,6 +240,7 @@ function startGame() {
   gFPS.warmup = 1.2; gFPS.hzObsMax = 0; gFPS.hzSamples = 0; gFPS.hzLocked = false; gFPS.hz = 0;
   gFPS.ema = 0; gFPS.t0 = 0; gFPS.frames = 0; gFPS.fastCnt = 0; gFPS.slowCnt = 0;
   HUD.toast(IS_TOUCH ? '❄ 左半屏拖动开始滑行 · 右下大按钮起跳' : '❄ 欢迎来到雪境狂飙！暂停菜单里可以接挑战任务', '#9be6ff');
+  if (G.map === 'freefly') setTimeout(() => { if (G.started && G.map === 'freefly' && window.HUD) HUD.toast('🕊 自由飞行：金色光柱 = 地标（飞近发现 +300）· 蓝色光柱 = 热气流 · 4 位伞友马上就起飞陪你', '#9be6ff'); }, 4200);
 }
 
 /* ---------------- 雪晶自由收集 ---------------- */
@@ -256,17 +258,20 @@ function checkFreeCrystals() {
 }
 
 /* ---------------- FPS 测量 + 屏刷新率探测 + 动态分辨率 ---------------- */
-function measureFPS(now, dt) {
-  // 逐帧瞬时 EMA（用于面板显示，响应更快）
-  const inst = 1 / Math.max(dt, 0.0005);
+function measureFPS(now, dtPres, isReal, dtReal) {
+  // 逐帧瞬时 EMA（用于面板显示，响应更快）——按“呈屏节拍”算（开了帧生成后就是显示帧率）
+  const inst = 1 / Math.max(dtPres, 0.0005);
   gFPS.ema = gFPS.ema > 0 ? lerp(gFPS.ema, inst, 0.08) : inst;
   gFPS.ms = 1000 / Math.max(gFPS.ema, 1);
-  if (!gFPS.t0) { gFPS.t0 = now; gFPS.frames = 0; }
+  if (isReal && dtReal) gFPS.realMs = gFPS.realMs > 0 ? lerp(gFPS.realMs, dtReal * 1000, 0.12) : dtReal * 1000;
+  if (!gFPS.t0) { gFPS.t0 = now; gFPS.frames = 0; gFPS.realWin = 0; gFPS.genWin = 0; }
   gFPS.frames++;
+  if (isReal) gFPS.realWin++; else gFPS.genWin++;
   const el = (now - gFPS.t0) / 1000;
   if (el >= 0.5) {
     const fps = gFPS.frames / el;
-    gFPS.frames = 0; gFPS.t0 = now;
+    gFPS.realFps = gFPS.realWin / el; gFPS.genFps = gFPS.genWin / el;
+    gFPS.frames = 0; gFPS.realWin = 0; gFPS.genWin = 0; gFPS.t0 = now;
     if (G.started) {
       if (gFPS.warmup > 0) gFPS.warmup -= el;
       else if (!gFPS.hzLocked) {
@@ -280,13 +285,14 @@ function measureFPS(now, dt) {
         }
       }
     }
-    // 自动画质：保帧率
+    // 自动画质：保帧率（开了帧生成时，慢帧门限收紧到 93%，并且真实帧得有富余才敢升分辨率）
     if (G.quality === 'auto' && G.started && !G.paused && gFPS.warmup <= 0) {
       const target = G.maxFPS || gFPS.hz || 60;
-      if (fps < target * 0.86) {
+      const fgOn = G.fg.on && FG.hasPrev;
+      if (fps < target * (fgOn ? 0.93 : 0.86)) {
         gFPS.slowCnt++; gFPS.fastCnt = 0;
         if (gFPS.slowCnt >= 2 && RES.dyn > 0.56) { RES.dyn = Math.max(0.55, RES.dyn * 0.88); gFPS.slowCnt = 0; applyResolution(); }
-      } else if (fps > target * 0.975) {
+      } else if (fps > target * 0.975 && (!fgOn || gFPS.realFps > (target / (G.fg.mul || 2)) * 1.12)) {
         gFPS.fastCnt++; gFPS.slowCnt = 0;
         if (gFPS.fastCnt >= 4 && RES.dyn < 1) { RES.dyn = Math.min(1, RES.dyn * 1.045); gFPS.fastCnt = 0; applyResolution(); }
       } else { gFPS.fastCnt = 0; gFPS.slowCnt = 0; }
@@ -294,22 +300,42 @@ function measureFPS(now, dt) {
   }
   if (G.showFPS && now - gFPS.lastHud > 220) {
     gFPS.lastHud = now;
-    HUD.updateFPS(gFPS.ema || 60, gFPS.ms, gFPS.bufW, gFPS.bufH, gFPS.hz, RES.pr, G.quality === 'auto' ? '自动' : QUAL_NAMES[G.quality]);
+    let extra = G.quality === 'auto' ? '自动' : QUAL_NAMES[G.quality];
+    if (G.fg.on && FG.hasPrev) extra = `🎞 帧生成${G.fg.mul}× 实${Math.round(gFPS.realFps)}+成${Math.round(gFPS.genFps)} · ` + extra;
+    HUD.updateFPS(gFPS.ema || 60, gFPS.ms, gFPS.bufW, gFPS.bufH, gFPS.hz, RES.pr, extra);
   }
 }
 
 /* ---------------- 主循环 ---------------- */
-let _lastT = 0, _lastRender = 0, _booted = false;
+let _lastT = 0, _lastRender = 0, _lastSim = 0, _lastPres = 0, _booted = false;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!_lastT) { _lastT = now; _lastRender = now; return; }
+  if (!_lastT) { _lastT = now; _lastRender = now; _lastSim = now; _lastPres = now; return; }
   // 帧率上限
   if (G.maxFPS > 0 && now - _lastRender < (1000 / G.maxFPS) - 1.2) return;
-  let dt = (now - _lastRender) / 1000;
-  if (dt > 0.05) dt = 0.05;
+
+  // 帧生成：两个真实帧之间（显示节拍 / mul）的节拍 → 只合成中间帧，不跑物理、不渲染场景
+  const fgBase = G.fg.on && FG.ok && FG.rt[0] && G.started && !G.paused;   // 这一帧该走 FG 双缓冲管线
+  if (fgBase && FG.hasPrev) {
+    const mul = G.fg.mul || 2;
+    const period = (1000 / (G.maxFPS || gFPS.hz || 60)) * mul;
+    const since = now - FG.tReal;
+    if (since < period - 2.5) {
+      FG.generate(clamp(since / period, 0.02, 0.98));
+      measureFPS(now, (now - _lastPres) / 1000, false, 0);
+      _lastPres = now; _lastRender = now; _lastT = now;
+      return;
+    }
+  }
+
+  // —— 真实帧：跑一次完整的模拟 + 场景渲染 ——
+  let dt = (now - _lastSim) / 1000;
+  const dtMax = fgBase ? 0.05 * (G.fg.mul || 2) + 0.012 : 0.05;
+  if (dt > dtMax) dt = dtMax;
   if (dt < 0.0005) dt = 0.0005;
-  _lastRender = now;
-  _lastT = now;
+  const wasFg = fgBase;
+  _lastRender = now; _lastT = now; _lastSim = now;
+  const presDt = now - _lastPres; _lastPres = now;
 
   if (!G.started) {
     updateTitleScene(dt);
@@ -317,7 +343,7 @@ function frame(now) {
     updateWorld(dt, CAM.pos, G.time);
     updateSunFollow(P.x, P.y, P.z);
     applyCamera();
-    measureFPS(now, dt);
+    measureFPS(now, dt, true, dt);
     renderPost(W.scene, W.camera, G.time, dt);
     return;
   }
@@ -327,6 +353,7 @@ function frame(now) {
     if (G.sport === 'snow') {
       for (let i = 0; i < steps; i++) updatePlayer(dt / steps);
       updateNPCs(dt);
+      if (window.updateBuddies) updateBuddies(dt);
       updatePhysics(dt, true);
       if (window.MIS) HUD.tickMission(dt);
       checkFreeCrystals();
@@ -352,8 +379,15 @@ function frame(now) {
   const fx = P.x + Math.sin(P.yaw) * 16, fz = P.z + Math.cos(P.yaw) * 16;
   updateSunFollow(fx, terrainH(fx, fz), fz);
   applyCamera();
-  measureFPS(now, dt);
-  renderPost(W.scene, W.camera, G.time, dt);
+  measureFPS(now, presDt / 1000, true, dt);
+  if (wasFg) {
+    // 渲染到 FG 目标 RT → 拷贝呈屏 → 换页（下一拍开始合成中间帧）
+    renderPost(W.scene, W.camera, G.time, dt, FG.target());
+    FG.commit(W.camera, now);
+    FG.real++;
+  } else {
+    renderPost(W.scene, W.camera, G.time, dt);
+  }
 }
 
 /* ---------------- 键盘输入 ---------------- */
@@ -442,6 +476,10 @@ async function boot() {
       }
     }
   } catch (e) { }
+  try {
+    const fgs = localStorage.getItem('snowrush_fg_v1');
+    if (fgs === '2' || fgs === '3') { G.fg.on = true; G.fg.mul = +fgs; }
+  } catch (e) { }
   if (G.quality === 'ink' && !G.maxFPS) { G.maxFPS = 60; G._inkCap = true; }
   try {
     setL(5, '正在准备渲染器…'); await _raf(); await _raf(); await _wait(20);
@@ -451,9 +489,13 @@ async function boot() {
     initWorld($id('gl'));
     setL(52, '地形与雪山就绪，生成后期管线…'); await _raf(); await _wait(16);
     initPost();
+    initFG();
     setL(64, '布置缆车、小镇、物理道具与滑手…'); await _raf(); await _wait(16);
     initTrack(W.scene);
     initNPCs(W.scene);
+    if (window.buildFreeflyZone) buildFreeflyZone(W.scene);
+    if (window.initPals) initPals(W.scene);
+    if (window.initBuddies) initBuddies(W.scene);
     initPhysics(W.scene);
     applyQualityAssets();
     rebuildRiderModel(true);

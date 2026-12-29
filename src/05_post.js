@@ -163,9 +163,11 @@ function setPostExposure(e, bloom) {
   if (bloom !== undefined) POST.bloomStr = bloom;
 }
 
-function renderPost(scene, camera, time, dt) {
+/* target：null/缺省 = 直接画到屏幕；传 RT = 把最终画面写进该 RT（帧生成时由 FG 再呈屏） */
+function renderPost(scene, camera, time, dt, target) {
   const r = W.renderer;
-  if (!POST.ok || !POST.enabled) { r.setRenderTarget(null); r.render(scene, camera); return; }
+  const outT = target || null;
+  if (!POST.ok || !POST.enabled) { r.setRenderTarget(outT); r.clear(); r.render(scene, camera); return; }
   // 1) 场景 → MSAA RT
   r.setRenderTarget(POST.sceneRT);
   r.clear();
@@ -203,6 +205,6 @@ function renderPost(scene, camera, time, dt) {
   u.uTime.value = (time || 0) % 100;
   u.uFxaa.value = POST.useFxaa ? 1 : 0;
   u.uTint.value.set(POST.grad.r, POST.grad.g, POST.grad.b);
-  r.setRenderTarget(null);
+  r.setRenderTarget(outT);
   r.render(POST.quadScene, POST.quadCam);
 }
