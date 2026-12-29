@@ -31,5 +31,12 @@ await pg.waitForTimeout(1500); await pg.screenshot({ path: ROOT + '/shots/ink32_
 // 跳水崖看热气流柱
 await pg.evaluate(() => { footInteract(); footPlaceAt(37, 318, 1.5708); __step(0.2, {}); P.yaw = 1.35; __step(0.1, {}); });
 await pg.waitForTimeout(1500); await pg.screenshot({ path: ROOT + '/shots/ink32_13_thermal.png' });
+// 湖里游泳（复现用户截图那一幕）
+await pg.evaluate(() => { chooseMap('grass'); FW.state = 'ground'; P.x = 150; P.z = 320; P.y = 50; FW.vy = 0; __step(0.6, {}); P.yaw = 0.5; P.pitch = -0.15; __step(0.25, {}); });
+console.log('SWIM', JSON.stringify(await pg.evaluate(() => ({ st: FW.state, y: +P.y.toFixed(1), q: G.quality, buf: [gFPS.bufW, gFPS.bufH], dyn: +RES.dyn.toFixed(2) }))));
+await pg.waitForTimeout(1500); await pg.screenshot({ path: ROOT + '/shots/ink32_14_swim.png' });
+// 雪山滑雪
+await pg.evaluate(() => { chooseMap('snow'); __step(0.8, { tuck: true }); });
+await pg.waitForTimeout(1500); await pg.screenshot({ path: ROOT + '/shots/ink32_15_snow.png' });
 console.log('ERRS', JSON.stringify(errs.slice(0, 5)));
 await b.close();

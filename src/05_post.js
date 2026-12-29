@@ -159,6 +159,43 @@ function initPost() {
       }`,
     depthTest: false, depthWrite: false,
   });
+  /* v3.2.2 墨水屏专用合成：灰度软肩 tonemap（压高光提暗部，不糊成黑白块）+ 轻锐化 + 有序抖动分色阶 */
+  POST.mInk = new THREE.ShaderMaterial({
+    uniforms: { tScene: { value: null }, uTexel: { value: new THREE.Vector2() } },
+    vertexShader: _POST_VS,
+    fragmentShader: `
+      precision highp float;
+      uniform sampler2D tScene; uniform vec2 uTexel;
+      varying vec2 vUv;
+      float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+      float b2(vec2 p){
+        float x = mod(p.x, 2.0), y = mod(p.y, 2.0);
+        return x < 0.5 ? (y < 0.5 ? 0.0 : 3.0) : (y < 0.5 ? 2.0 : 1.0);
+      }
+      float b4(vec2 p){ return 4.0 * b2(floor(p * 0.5)) + b2(p); }
+      void main(){
+        vec3 c = texture2D(tScene, vUv).rgb;
+        // 轻锐化：内部渲染分辨率偏低时把边缘提清楚
+        vec3 n = texture2D(tScene, vUv + vec2(uTexel.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(uTexel.x, 0.0)).rgb
+               + texture2D(tScene, vUv + vec2(0.0, uTexel.y)).rgb + texture2D(tScene, vUv - vec2(0.0, uTexel.y)).rgb;
+        c = clamp(c + (c - n * 0.25) * 0.55, 0.0, 1.0);
+        float l = clamp(luma(c), 0.0, 1.0);
+        // 轻 S 曲线拉开层次（比原来 CSS contrast(1.9) 温和得多，不把山/水压成黑块白块）
+        float sc = l * l * (3.0 - 2.0 * l);
+        l = mix(l, sc, 0.46);
+        // 高光软肩：雪地/水面不爆白，保留纹理
+        if (l > 0.80) l = 0.80 + (l - 0.80) * 0.42;
+        // 暗部微抬：背光岩石/树林不至于糊成纯黑
+        l = 0.022 + l * 0.955;
+        l = clamp(l, 0.0, 1.0);
+        // 12 级灰度 + 4x4 Bayer 有序抖动（电纸书网点感，渐变平滑又有层次）
+        float th = (b4(floor(gl_FragCoord.xy)) + 0.5) / 16.0;
+        float q = 11.0;
+        l = floor(l * q + th) / q;
+        gl_FragColor = vec4(vec3(clamp(l, 0.0, 1.0)), 1.0);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
   POST.ok = true;
 }
 
@@ -183,6 +220,17 @@ function setPostExposure(e, bloom) {
 function renderPost(scene, camera, time, dt, target) {
   const r = W.renderer;
   const outT = target || null;
+  // v3.2.2 墨水屏：走专用黑白合成（不走泛光/暗角/颗粒），软肩曲线 + 抖动分阶，画面看得清
+  if (POST.ok && POST.mInk && typeof G !== 'undefined' && G.quality === 'ink') {
+    const srt = POST.sceneRT;
+    r.setRenderTarget(srt); r.clear(); r.render(scene, camera);
+    POST.quad.material = POST.mInk;
+    POST.mInk.uniforms.tScene.value = srt.texture;
+    POST.mInk.uniforms.uTexel.value.set(1 / POST.w, 1 / POST.h);
+    r.setRenderTarget(outT);
+    r.render(POST.quadScene, POST.quadCam);
+    return;
+  }
   if (!POST.ok || !POST.enabled) { r.setRenderTarget(outT); r.clear(); r.render(scene, camera); return; }
   // 1) 场景 → RT（帧生成开启时与 FG.rt 同下标 ping-pong，保证 A/B 两帧各自带一份深度贴图）
   const srt = (target && POST.dualOn && POST.sceneRT2) ? (FG.swap ? POST.sceneRT2 : POST.sceneRT) : POST.sceneRT;

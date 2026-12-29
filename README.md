@@ -13,6 +13,7 @@
 - **新载具：越野吉普 🚙 和全地形车 🛻**（草原 / 森林 / 雪山小镇散落）——上推油门、下拉刹车、`Shift`/⚡**氮气加速**（吉普极速 33 m/s → 43 m/s，ATV 25 → 31 m/s），有真实坡度加减速、车轮滚动、车身俯仰侧倾、撞树减速；**冲上坡顶 / 冲出悬崖会真的腾空飞出去**（落地按冲击震动减速），**开进湖里直接弃车转游泳**。和自行车一样：可捡可骑，**不能带走**（下车留在原地）。
 - 其他：近战武器挥砍 / 拾取物投影阴影顺带修掉（拾取物不再往地面投阴影）。
 
+**v3.2.2 墨水屏画质重做**：以前墨水屏模式靠网页 CSS `grayscale + contrast(1.9) + brightness(1.14)` 硬拉对比，结果雪地/水面爆成纯白、山体树林压成纯黑大块，加上动态分辨率掉到 50% 糊成马赛克。现在墨水屏档改走**专用 WebGL 黑白合成 shader**：温和 S 曲线 + 高光软肩（雪地不爆白）+ 暗部微抬（背光岩石不糊黑）+ 轻微锐化 + 12 级灰度 4×4 Bayer 有序抖动（电纸书网点质感）；内部渲染分辨率提到 1152 宽、动态分辨率下限 74%（不再糊）、墨水屏档禁用帧生成；HUD 仍是白底黑字高对比。
 **v3.1 性能优化 + 重影修复**：
 - **重影**：帧生成 v2 改为「相机 + 深度重投影」——每帧记录相机位姿和逆投影矩阵，合成中间帧时用 A 帧深度贴图把每个像素还原成世界坐标、再按中间相机反投影（平移 + 旋转都对齐；动态物体两帧对不上 → 直接贴最近的真帧，不再糊成双影）。另外修了「启动时从存档恢复帧生成但离屏 RT 没建 → 实际不生效 / 尺寸错位」的接线 bug，暂停 / 切图后也会作废上一对帧。
 - **性能**：后期管线去掉 4× MSAA（手机 GPU 带宽大头）改 FXAA + 顺带产出深度贴图；**动态分辨率对所有画质档生效**（扛不住自动降内部渲染分辨率、富余再升回，HUD 显示「动态 xx%」）；针叶林 / 岩石 / 拾取物关闭阴影投射（省掉上千次阴影 pass drawcall）；攀岩岩点约 350 个独立 Mesh 合成 6 个 InstancedMesh。
@@ -136,12 +137,12 @@ python3 build.py            # src/*.js + vendor/three.min.js + src/tex/* → dis
 
 ```bash
 cp dist/index.html apk/assets/index.html
-cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.2.1 VERSION_CODE=18 ./build_apk.sh
-# 产物：dist/极限运动模拟器-XTREME-v3.2.1-build18.apk（约 6.3 MB）
+cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.2.2 VERSION_CODE=19 ./build_apk.sh
+# 产物：dist/极限运动模拟器-XTREME-v3.2.2-build19.apk（约 6.3 MB）
 ```
 
-**装不上 / 提示「与现有软件包冲突」**：安卓只允许同一签名的 APK 覆盖安装。v3.0~v3.2.0（build15~17）误用了新生成的签名，和手机里旧版「雪境狂飙」`com.snowrush.game`（build1~14，含墨水屏用户装的 v2.x）对不上。**v3.2.1 build18 已改回旧版的原始签名**（证书 `F3:54:A8:…:83:3E`，存放在 `apk/signing/debug.keystore` 固定下来），所以旧版用户直接装 `v3.2.1-build18.apk` 就能覆盖升级、存档/设置不丢，不用卸载。
-- 如果你之前装过 build15~17 的新签名版（或并排版 `com.snowrush.xtreme`）导致仍然冲突：卸载那一个再装 build18 即可；想两个 App 并存就用并排版 `v3.2.1-build18-alt.apk`（包名 `com.snowrush.xtreme`、应用名「极限运动 XTREME」）。
+**装不上 / 提示「与现有软件包冲突」**：安卓只允许同一签名的 APK 覆盖安装。v3.0~v3.2.0（build15~17）误用了新生成的签名，和手机里旧版「雪境狂飙」`com.snowrush.game`（build1~14，含墨水屏用户装的 v2.x）对不上。**v3.2.1 build18 已改回旧版的原始签名**（证书 `F3:54:A8:…:83:3E`，存放在 `apk/signing/debug.keystore` 固定下来），所以旧版用户直接装 `v3.2.2-build19.apk` 就能覆盖升级、存档/设置不丢，不用卸载。
+- 如果你之前装过 build15~17 的新签名版（或并排版 `com.snowrush.xtreme`）导致仍然冲突：卸载那一个再装 build18 即可；想两个 App 并存就用并排版 `v3.2.2-build19-alt.apk`（包名 `com.snowrush.xtreme`、应用名「极限运动 XTREME」）。
 - 换包名/应用名并排安装：`APP_PKG=com.snowrush.xtreme APP_LABEL="极限运动 XTREME" OUT_SUFFIX=-alt ./build_apk.sh`。
 
 v3.0.0 的壳工程改动：`android:label="极限运动模拟器"`、加了 `INTERNET` 权限和 `usesCleartextTraffic="true"`（WebView 里要连 `ws://` 局域网 / IPv6 房间服务器）。壳工程要点：`minSdk 24`、`sensorLandscape` 横屏、硬件加速开、`file:///android_asset/index.html` 加载。

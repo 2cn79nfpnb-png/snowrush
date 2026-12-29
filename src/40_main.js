@@ -23,7 +23,7 @@ function qualityProfile() {
   if (G.quality === '15k') return { pr: clamp(1920 / cw, 0.55, 3.2), shadow: 2048, post: true, name: '1.5K 高清' };
   if (G.quality === 'low') return { pr: clamp(1280 / cw, 0.5, 2.2), shadow: 1024, post: false, name: '流畅' };
   if (G.quality === 'lite') return { pr: clamp(768 / cw, 0.28, 1.6), shadow: 0, post: false, name: '低配极简' };
-  if (G.quality === 'ink') return { pr: clamp(1024 / cw, 0.34, 1.8), shadow: 0, post: false, name: '墨水屏·黑白' };
+  if (G.quality === 'ink') return { pr: clamp(1152 / cw, 0.34, 1.8), shadow: 0, post: false, name: '墨水屏·黑白' };
   // auto：按设备像素比起步（上限 2.6，宽度上限 2200），动态分辨率接管
   const base = clamp(dpr, 1, 2.6);
   return { pr: Math.min(base, 2200 / cw), shadow: 2048, post: true, name: '自动' };
@@ -290,10 +290,12 @@ function measureFPS(now, dtPres, isReal, dtReal) {
     // 动态分辨率：保帧率（所有画质档都生效；开了帧生成时慢帧门限收紧到 93%，真实帧得有富余才敢升回去）
     if (G.started && !G.paused && gFPS.warmup <= 0) {
       const target = G.maxFPS || gFPS.hz || 60;
-      const fgOn = G.fg.on && FG.hasPrev;
+      const fgOn = G.fg.on && FG.hasPrev && G.quality !== 'ink';
       if (fps < target * (fgOn ? 0.93 : 0.86)) {
         gFPS.slowCnt++; gFPS.fastCnt = 0;
-        if (gFPS.slowCnt >= 2 && RES.dyn > 0.5) { RES.dyn = Math.max(0.5, RES.dyn * 0.86); gFPS.slowCnt = 0; applyResolution(); }
+        // 墨水屏档优先保证「看得清」：内部渲染分辨率最低只降到 74%，不再糊成马赛克
+        const dynMin = G.quality === 'ink' ? 0.74 : 0.5;
+        if (gFPS.slowCnt >= 2 && RES.dyn > dynMin) { RES.dyn = Math.max(dynMin, RES.dyn * 0.86); gFPS.slowCnt = 0; applyResolution(); }
       } else if (fps > target * 0.975 && (!fgOn || gFPS.realFps > (target / (G.fg.mul || 2)) * 1.12)) {
         gFPS.fastCnt++; gFPS.slowCnt = 0;
         if (gFPS.fastCnt >= 5 && RES.dyn < 1) { RES.dyn = Math.min(1, RES.dyn * 1.05); gFPS.fastCnt = 0; applyResolution(); }
@@ -317,7 +319,7 @@ function frame(now) {
   if (G.maxFPS > 0 && now - _lastRender < (1000 / G.maxFPS) - 1.2) return;
 
   // 帧生成：两个真实帧之间（显示节拍 / mul）的节拍 → 只合成中间帧，不跑物理、不渲染场景
-  const fgBase = G.fg.on && FG.ok && FG.rt[0] && G.started && !G.paused;   // 这一帧该走 FG 双缓冲管线
+  const fgBase = G.fg.on && FG.ok && FG.rt[0] && G.started && !G.paused && G.quality !== 'ink';   // 这一帧该走 FG 双缓冲管线（墨水屏档不走帧生成）
   if (fgBase && FG.hasPrev) {
     const mul = G.fg.mul || 2;
     const period = (1000 / (G.maxFPS || gFPS.hz || 60)) * mul;
