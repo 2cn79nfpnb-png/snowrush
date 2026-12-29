@@ -12,8 +12,8 @@ cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/home/user/android-sdk}}"
 BT="${ANDROID_BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
 AJ="${ANDROID_JAR:-$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)}"
-VERNAME="${VERSION_NAME:-3.2.0}"
-VERCODE="${VERSION_CODE:-17}"
+VERNAME="${VERSION_NAME:-3.2.1}"
+VERCODE="${VERSION_CODE:-18}"
 APP_PKG="${APP_PKG:-com.snowrush.game}"
 APP_LABEL="${APP_LABEL:-极限运动模拟器}"
 OUT_SUFFIX="${OUT_SUFFIX:-}"
@@ -54,6 +54,9 @@ fi
 
 # 5) 对齐 + 签名（调试签名缺失时自动生成，仅供自测安装）
 "$BT/zipalign" -f -p 4 build/base.apk build/aligned.apk
+# 签名：优先用仓库自带的固定签名（apk/signing/debug.keystore，和旧版雪境狂飙 v1~v2 的证书一致，
+# 这样老用户可以直接覆盖安装）；都没有才现生成（会跟老版本冲突，只能卸载重装）
+[ -f debug.keystore ] || [ ! -f signing/debug.keystore ] || cp signing/debug.keystore debug.keystore
 [ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -alias snowrush -keyalg RSA -keysize 2048 \
   -validity 10000 -storepass snowrush123 -keypass snowrush123 -dname "CN=SnowRush, O=IndieDev, C=CN" >/dev/null 2>&1
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:snowrush123 --key-pass pass:snowrush123 \

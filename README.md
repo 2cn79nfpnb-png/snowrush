@@ -136,13 +136,13 @@ python3 build.py            # src/*.js + vendor/three.min.js + src/tex/* → dis
 
 ```bash
 cp dist/index.html apk/assets/index.html
-cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.2.0 VERSION_CODE=17 ./build_apk.sh
-# 产物：dist/极限运动模拟器-XTREME-v3.2.0-build17.apk（约 6.3 MB）
+cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.2.1 VERSION_CODE=18 ./build_apk.sh
+# 产物：dist/极限运动模拟器-XTREME-v3.2.1-build18.apk（约 6.3 MB）
 ```
 
-**装不上 / 提示「与现有软件包冲突」**：安卓只允许同一签名的 APK 覆盖安装。如果手机上还装着以前用别的签名打的旧版（旧版 `雪境狂飙` / 旧 `极限运动模拟器`），二选一：
-- 先卸载手机上的旧版，再装 `v3.2.0-build17.apk`（推荐，包名还是 `com.snowrush.game`）；或
-- 装并排版 `v3.2.0-build17-alt.apk`（包名改成 `com.snowrush.xtreme`、应用名「极限运动 XTREME」，和旧版互不影响、可同时存在，旧版数据也不动）：`APP_PKG=com.snowrush.xtreme APP_LABEL="极限运动 XTREME" OUT_SUFFIX=-alt ./build_apk.sh`。
+**装不上 / 提示「与现有软件包冲突」**：安卓只允许同一签名的 APK 覆盖安装。v3.0~v3.2.0（build15~17）误用了新生成的签名，和手机里旧版「雪境狂飙」`com.snowrush.game`（build1~14，含墨水屏用户装的 v2.x）对不上。**v3.2.1 build18 已改回旧版的原始签名**（证书 `F3:54:A8:…:83:3E`，存放在 `apk/signing/debug.keystore` 固定下来），所以旧版用户直接装 `v3.2.1-build18.apk` 就能覆盖升级、存档/设置不丢，不用卸载。
+- 如果你之前装过 build15~17 的新签名版（或并排版 `com.snowrush.xtreme`）导致仍然冲突：卸载那一个再装 build18 即可；想两个 App 并存就用并排版 `v3.2.1-build18-alt.apk`（包名 `com.snowrush.xtreme`、应用名「极限运动 XTREME」）。
+- 换包名/应用名并排安装：`APP_PKG=com.snowrush.xtreme APP_LABEL="极限运动 XTREME" OUT_SUFFIX=-alt ./build_apk.sh`。
 
 v3.0.0 的壳工程改动：`android:label="极限运动模拟器"`、加了 `INTERNET` 权限和 `usesCleartextTraffic="true"`（WebView 里要连 `ws://` 局域网 / IPv6 房间服务器）。壳工程要点：`minSdk 24`、`sensorLandscape` 横屏、硬件加速开、`file:///android_asset/index.html` 加载。
 

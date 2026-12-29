@@ -13,6 +13,8 @@ _p*.py
 
 # ---- 本机工具链与签名 ----
 apk/debug.keystore
+!apk/signing/debug.keystore
+apk/debug.keystore.newkey.bak
 apk/tools/
 .venv/
 __pycache__/
