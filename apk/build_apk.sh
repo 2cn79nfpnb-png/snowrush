@@ -4,6 +4,8 @@
 #   cp ../dist/index.html assets/index.html
 #   ANDROID_HOME=/path/to/android-sdk ./build_apk.sh
 # 可选环境变量：ANDROID_BUILD_TOOLS / ANDROID_JAR / VERSION_NAME / VERSION_CODE
+#   APP_PKG / APP_LABEL / OUT_SUFFIX：换包名/应用名并排安装（例如装不上旧包名冲突时：
+#   APP_PKG=com.snowrush.xtreme APP_LABEL="极限运动 XTREME" OUT_SUFFIX=-alt ./build_apk.sh）
 set -e
 cd "$(dirname "$0")"
 
@@ -12,7 +14,10 @@ BT="${ANDROID_BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | 
 AJ="${ANDROID_JAR:-$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)}"
 VERNAME="${VERSION_NAME:-3.2.0}"
 VERCODE="${VERSION_CODE:-17}"
-OUT="../dist/极限运动模拟器-XTREME-v${VERNAME}-build${VERCODE}.apk"
+APP_PKG="${APP_PKG:-com.snowrush.game}"
+APP_LABEL="${APP_LABEL:-极限运动模拟器}"
+OUT_SUFFIX="${OUT_SUFFIX:-}"
+OUT="../dist/极限运动模拟器-XTREME-v${VERNAME}-build${VERCODE}${OUT_SUFFIX}.apk"
 
 [ -x "$BT/aapt" ] || { echo "找不到 aapt，请设置 ANDROID_HOME 或 ANDROID_BUILD_TOOLS（当前：$BT）"; exit 1; }
 [ -f "$AJ" ]      || { echo "找不到 android.jar，请设置 ANDROID_JAR（当前：$AJ）"; exit 1; }
@@ -20,8 +25,17 @@ OUT="../dist/极限运动模拟器-XTREME-v${VERNAME}-build${VERCODE}.apk"
 
 rm -rf build && mkdir -p build/classes build/dex build/gen ../dist
 
+# 0) 按需改写清单（换包名 / 应用名，Activity 始终指向 com.snowrush.game.MainActivity）
+cp AndroidManifest.xml build/AndroidManifest.xml
+if [ "$APP_PKG" != "com.snowrush.game" ]; then
+  sed -i "s/package=\"com.snowrush.game\"/package=\"${APP_PKG}\"/; s/android:name=\"\.MainActivity\"/android:name=\"com.snowrush.game.MainActivity\"/" build/AndroidManifest.xml
+fi
+if [ "$APP_LABEL" != "极限运动模拟器" ]; then
+  sed -i "s/android:label=\"极限运动模拟器\"/android:label=\"${APP_LABEL}\"/" build/AndroidManifest.xml
+fi
+
 # 1) 打资源与清单 -> base.apk（同时生成 R.java）
-"$BT/aapt" package -f -m -M AndroidManifest.xml -S res -A assets -I "$AJ" -J build/gen -F build/base.apk
+"$BT/aapt" package -f -m -M build/AndroidManifest.xml -S res -A assets -I "$AJ" -J build/gen -F build/base.apk
 
 # 2) 编译 Java（优先 javac，没有就用 apk/tools/ecj.jar）
 if command -v javac >/dev/null 2>&1; then

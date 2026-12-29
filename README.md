@@ -140,6 +140,10 @@ cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.2.0 VERSION_CODE=17 .
 # 产物：dist/极限运动模拟器-XTREME-v3.2.0-build17.apk（约 6.3 MB）
 ```
 
+**装不上 / 提示「与现有软件包冲突」**：安卓只允许同一签名的 APK 覆盖安装。如果手机上还装着以前用别的签名打的旧版（旧版 `雪境狂飙` / 旧 `极限运动模拟器`），二选一：
+- 先卸载手机上的旧版，再装 `v3.2.0-build17.apk`（推荐，包名还是 `com.snowrush.game`）；或
+- 装并排版 `v3.2.0-build17-alt.apk`（包名改成 `com.snowrush.xtreme`、应用名「极限运动 XTREME」，和旧版互不影响、可同时存在，旧版数据也不动）：`APP_PKG=com.snowrush.xtreme APP_LABEL="极限运动 XTREME" OUT_SUFFIX=-alt ./build_apk.sh`。
+
 v3.0.0 的壳工程改动：`android:label="极限运动模拟器"`、加了 `INTERNET` 权限和 `usesCleartextTraffic="true"`（WebView 里要连 `ws://` 局域网 / IPv6 房间服务器）。壳工程要点：`minSdk 24`、`sensorLandscape` 横屏、硬件加速开、`file:///android_asset/index.html` 加载。
 
 ## 目录
