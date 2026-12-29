@@ -61,6 +61,9 @@ function terrainH_forest(x, z) {
   return h;
 }
 
+/* ---------------- v3.3 全局面板：水波 / 草丛 / 云影共用同一个动画时间 ---------------- */
+W.envU = W.envU || { uTime: { value: 0 } };
+
 /* ---------------- 水域查询 ---------------- */
 function waterDef(biome) { return biome === 'grass' ? B_GRASS_LAKE : biome === 'forest' ? B_FOREST_LAKE : null; }
 function isWaterAt(x, z, biome) {
@@ -172,6 +175,7 @@ function buildBiomeTerrainMesh(biome) {
     uSunDir: tu.uSunDir || { value: new THREE.Vector3(0.4, 0.7, -0.5).normalize() },
     uSunCol: tu.uSunCol || { value: new THREE.Color(1, 0.96, 0.88) },
     uNight: tu.uNight || { value: 0 },
+    uTime: W.envU.uTime,
   };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3 });
   mat.onBeforeCompile = (sh) => {
@@ -180,7 +184,7 @@ function buildBiomeTerrainMesh(biome) {
       '#include <begin_vertex>',
       '#include <begin_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vWNrm = normalize(mat3(modelMatrix) * objectNormal);'
     );
-    sh.fragmentShader = 'uniform sampler2D uGrassMap;\nuniform sampler2D uCliffMap;\nuniform vec3 uSunDir;\nuniform vec3 uSunCol;\nuniform float uNight;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform sampler2D uGrassMap;\nuniform sampler2D uCliffMap;\nuniform vec3 uSunDir;\nuniform vec3 uSunCol;\nuniform float uNight;\nuniform float uTime;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 tUV = vWPos.xz;
         float rockMask = 1.0 - smoothstep(0.34, 0.52, vColor.r);
@@ -198,31 +202,95 @@ function buildBiomeTerrainMesh(biome) {
         vec3 c1 = texture2D(uCliffMap, ruv).rgb;
         vec3 c2 = texture2D(uCliffMap, ruv * 2.4 + vec2(0.21, 0.63)).rgb;
         vec3 rockAlb = mix(c1, c2, 0.32) * vec3(1.04, 1.01, 0.95);
-        diffuseColor.rgb = mix(alb, rockAlb, rockMask);`)
+        diffuseColor.rgb = mix(alb, rockAlb, rockMask);
+        // v3.3 流动云影：大尺度明暗斑块缓慢飘过草原（塞尔达式阳光/云影的呼吸感）
+        float cl1 = sin(vWPos.x * 0.0042 + uTime * 0.028 + sin(vWPos.z * 0.0057 + uTime * 0.019) * 1.7) * 0.5 + 0.5;
+        float cl2 = sin(vWPos.z * 0.0036 - uTime * 0.024 + vWPos.x * 0.0027) * 0.5 + 0.5;
+        float csun = smoothstep(0.26, 0.72, cl1 * 0.62 + cl2 * 0.38);
+        diffuseColor.rgb *= mix(0.80, 1.08, csun);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(0.90, 0.92, rockMask);`);
   };
-  mat.customProgramCacheKey = () => 'xtreme-biome-v1';
+  mat.customProgramCacheKey = () => 'xtreme-biome-v2';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.visible = false;
   W.scene.add(mesh);
   return mesh;
 }
 
-/* ---------------- 湖水水面 ---------------- */
+/* ---------------- 湖水水面（v3.3：自然岸线 / 浅滩渐变 / 岸边浪花 / 动态波纹 / 天空反射） ---------------- */
 function buildBiomeWaterMesh(biome) {
   const wd = waterDef(biome);
-  const geo = new THREE.CircleGeometry(wd.planeR, 64); geo.rotateX(-Math.PI / 2);
-  const deep = biome === 'grass' ? 0x1f6f8f : 0x184f63;
-  const mat = new THREE.MeshStandardMaterial({ color: deep, roughness: 0.06, metalness: 0.45, transparent: true, opacity: 0.88, envMapIntensity: 1.2 });
+  const tf = terrainFnOf(biome);
+  const R = wd.r * 1.50, N = clamp(Math.round(wd.r * 0.74), 96, 150);
+  const step = (R * 2) / N, vc = (N + 1) * (N + 1);
+  const pos = new Float32Array(vc * 3), dep = new Float32Array(vc);
+  let p = 0;
+  for (let iz = 0; iz <= N; iz++) for (let ix = 0; ix <= N; ix++) {
+    const x = wd.x - R + ix * step, z = wd.z - R + iz * step;
+    pos[p * 3] = x - wd.x; pos[p * 3 + 1] = 0; pos[p * 3 + 2] = z - wd.z;
+    dep[p] = wd.wy - tf(x, z);   // >0：水下深度（m）；<=0：陆地（片元丢弃 → 岸线自然贴合地形）
+    p++;
+  }
+  const idx = new Uint32Array(N * N * 6);
+  let k = 0;
+  for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
+    const a = iz * (N + 1) + ix, b = a + 1, c = a + (N + 1), d = c + 1;
+    idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aDepth', new THREE.BufferAttribute(dep, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+
+  const deep = biome === 'grass' ? new THREE.Color(0x0a3a58) : new THREE.Color(0x072c3c);
+  const shallow = biome === 'grass' ? new THREE.Color(0x1d8282) : new THREE.Color(0x1a6b68);
+  const u = { uTime: W.envU.uTime, uDeep: { value: deep }, uShallow: { value: shallow } };
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.16, metalness: 0.0, transparent: true, opacity: 1.0, depthWrite: false, envMapIntensity: 0.75 });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'attribute float aDepth;\nvarying float vDepth;\nvarying vec3 vWPos;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n  vDepth = aDepth;\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+    );
+    sh.fragmentShader = 'uniform float uTime;\nuniform vec3 uDeep;\nuniform vec3 uShallow;\nvarying float vDepth;\nvarying vec3 vWPos;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vDepth < 0.0) discard;   // 岸线：只在湖盆内画水
+        float dep = clamp(vDepth / 5.5, 0.0, 1.0);
+        float tt = uTime;
+        vec2 p = vWPos.xz;
+        // 岸边浪花：越靠岸越白，叠加顺水流动的噪声
+        float fn = sin(p.x * 0.85 + tt * 1.6 + sin(p.y * 0.55 + tt * 0.85) * 1.4) * 0.5 + sin(p.y * 1.25 - tt * 1.35 + p.x * 0.4) * 0.5;
+        float edge = 1.0 - smoothstep(0.0, 1.15, vDepth);
+        float foam = smoothstep(0.46, 0.86, edge * (0.70 + 0.34 * fn) + edge * edge * 0.42);
+        vec3 wcol = mix(uShallow, uDeep, smoothstep(0.0, 1.0, dep));
+        wcol = mix(wcol, vec3(0.84, 0.91, 0.96), foam);
+        diffuseColor.rgb = wcol;
+        diffuseColor.a = max(mix(0.62, 0.95, smoothstep(0.0, 0.45, dep)), foam);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(0.15, 0.55, foam);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec2 p2 = vWPos.xz; float t2 = uTime;
+          // 多层交错波纹（解析梯度当法线扰动）：太阳高光和水面晃动靠它
+          float gx = cos(p2.x * 0.30 + t2 * 1.05 + sin(p2.y * 0.17 + t2 * 0.6) * 1.6) * 0.55
+                   + cos(p2.x * 0.62 - p2.y * 0.41 + t2 * 1.7) * 0.30
+                   + cos(p2.x * 1.45 + p2.y * 1.10 - t2 * 2.3) * 0.15;
+          float gz = cos(p2.y * 0.34 - t2 * 0.95 + sin(p2.x * 0.19 - t2 * 0.5) * 1.6) * 0.55
+                   + cos(p2.y * 0.58 + p2.x * 0.44 - t2 * 1.5) * 0.30
+                   + cos(p2.y * 1.52 - p2.x * 1.28 + t2 * 2.1) * 0.15;
+          float damp = (0.35 + 0.65 * smoothstep(0.0, 1.2, vDepth)) * (1.0 - 0.7 * foam);
+          vec3 wn = normalize(vec3(gx * 0.105 * damp, 1.0, gz * 0.105 * damp));
+          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+        }`)
+  };
+  mat.customProgramCacheKey = () => 'xtreme-water-v1';
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(wd.x, wd.wy, wd.z); mesh.visible = false; mesh.renderOrder = 2;
+  mesh.position.set(wd.x, wd.wy, wd.z); mesh.visible = false; mesh.renderOrder = 2; mesh.frustumCulled = false;
   W.scene.add(mesh);
-  // 浅水边圈（略亮）
-  const ring = new THREE.Mesh(new THREE.RingGeometry(wd.r * 0.62, wd.r * 0.80, 48), new THREE.MeshBasicMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.14, depthWrite: false }));
-  ring.rotation.x = -Math.PI / 2; ring.position.set(wd.x, wd.wy + 0.06, wd.z); ring.visible = false; ring.renderOrder = 3;
-  W.scene.add(ring);
-  return [mesh, ring];
+  return [mesh];
 }
 
 /* ---------------- 大树（可爬 / 可砍）几何模板 ---------------- */
@@ -732,3 +800,125 @@ window.updateBiomeThermals = function (dt) {
     th.pts.geometry.attributes.position.needsUpdate = true;
   }
 };
+
+/* =====================================================================
+ * v3.3 近景草丛：实例化草叶（5 片/丛，风摆 + 根深叶浅渐变 + 实例色变化）
+ *   · 以相机所在 20m 格为中心，铺 5×5 块（100m 见方），只在草原/森林地面视角出现
+ *   · 低配（lite）/ 墨水屏（ink）档不铺；飞高/开伞（离地 > 26m）自动收起
+ * ===================================================================== */
+const GRASS_CARPET = { ready: false, root: null, chunks: [], cell: 20, grid: 3, lastCx: 1e9, lastCz: 1e9, lastBiome: '', uTime: null };
+function _tuftGeo() {
+  const blades = 6, verts = [], cols = [], idx = [];
+  const rng = mulberry32(9917);
+  const C = [0.40, 0.60, 0.84, 0.84, 1.00];
+  for (let b = 0; b < blades; b++) {
+    const ang = (b / blades) * Math.PI + rng() * 0.7;
+    const dx = Math.cos(ang), dz = Math.sin(ang);
+    const h = 0.22 + rng() * 0.24, w = 0.030 + rng() * 0.022;
+    const bx = (rng() - 0.5) * 0.34, bz = (rng() - 0.5) * 0.34;
+    const lean = (rng() - 0.5) * 0.16;
+    const v0 = verts.length / 3;
+    const P = [
+      [bx - dx * w, 0, bz - dz * w],
+      [bx + dx * w, 0, bz + dz * w],
+      [bx + dx * w * 0.62 + dx * lean * 0.45, h * 0.55, bz + dz * w * 0.62 + dz * lean * 0.45],
+      [bx - dx * w * 0.62 + dx * lean * 0.45, h * 0.55, bz - dz * w * 0.62 + dz * lean * 0.45],
+      [bx + dx * lean, h, bz + dz * lean],
+    ];
+    for (let i = 0; i < 5; i++) { verts.push(P[i][0], P[i][1], P[i][2]); cols.push(C[i], C[i], C[i]); }
+    idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3, v0 + 3, v0 + 2, v0 + 4);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+function initGrassCarpet() {
+  if (GRASS_CARPET.ready) return;
+  GRASS_CARPET.ready = true;
+  const geo = _tuftGeo();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = W.envU.uTime;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+        float wy = max(position.y, 0.0);
+        float sw = sin(uTime * 1.6 + ip.x * 0.33 + ip.z * 0.27) * 0.55 + sin(uTime * 2.7 + ip.x * 0.85 - ip.z * 0.6) * 0.22;
+        transformed.x += sw * 0.30 * wy * wy;
+        transformed.z += sw * 0.16 * wy * wy;
+      #endif
+    `);
+  };
+  mat.customProgramCacheKey = () => 'xtreme-grass-v1';
+  GRASS_CARPET.mat = mat; GRASS_CARPET.geo = geo;
+  const root = new THREE.Group(); root.visible = false; W.scene.add(root);
+  GRASS_CARPET.root = root;
+  const G2 = GRASS_CARPET.grid, NC = 2 * G2 + 1, perChunk = 250;
+  for (let i = 0; i < NC * NC; i++) {
+    const im = new THREE.InstancedMesh(geo, mat, perChunk);
+    im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false;
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.userData = { cellKey: '', per: perChunk };
+    const c = new THREE.Color(); const rng = mulberry32(1234 + i * 17);
+    for (let k = 0; k < perChunk; k++) {
+      const v = 0.78 + rng() * 0.42, dry = rng() * rng() * 0.5;
+      c.setRGB((0.17 + rng() * 0.07 + dry * 0.14) * v, (0.40 + rng() * 0.13) * v, (0.10 + rng() * 0.05) * v);
+      im.setColorAt(k, c);
+    }
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    root.add(im); GRASS_CARPET.chunks.push(im);
+  }
+}
+function _fillGrassChunk(im, biome, cx, cz) {
+  const tf = terrainFnOf(biome), wd = waterDef(biome);
+  const cell = GRASS_CARPET.cell, per = im.userData.per;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pv = new THREE.Vector3(), eu = new THREE.Euler();
+  const rng = mulberry32((((cx * 73856093) ^ (cz * 19349663)) >>> 0));
+  const isForest = biome === 'forest';
+  for (let k = 0; k < per; k++) {
+    const x = cx * cell + rng() * cell, z = cz * cell + rng() * cell;
+    const h = tf(x, z);
+    const sc = (isForest ? 0.95 : 0.85) + rng() * 0.60, ry = rng() * Math.PI * 2;
+    let bad = h < 24;
+    if (!bad && wd && h < wd.wy + 1.1) bad = true;                       // 沙滩/水里不长草
+    if (!bad) {
+      const e = 1.2, gx = (tf(x + e, z) - tf(x - e, z)) / (2 * e), gz = (tf(x, z + e) - tf(x, z - e)) / (2 * e);
+      if (Math.hypot(gx, gz) > 0.72) bad = true;                         // 陡坡不长草
+      if (!bad && isForest) {                                            // 森林里树荫下更稀
+        const dens = fbm(x * 0.0028 + 31.7, z * 0.0028 - 12.3, 3);
+        if (dens > 0.6 && rng() < 0.45) bad = true;
+      }
+      if (!bad) {
+      }
+    }
+    if (bad) { m4.makeScale(0.0001, 0.0001, 0.0001); m4.setPosition(x, h - 0.02, z); }
+    else { eu.set(0, ry, 0); q.setFromEuler(eu); s.set(sc, sc * (0.85 + rng() * 0.75), sc); pv.set(x, h - 0.02, z); m4.compose(pv, q, s); }
+    im.setMatrixAt(k, m4);
+  }
+  im.instanceMatrix.needsUpdate = true;
+  im.userData.cellKey = biome + ':' + cx + ':' + cz;
+}
+window.updateBiomeGrassCarpet = function (camPos, time) {
+  const b = biomeOf(G.map);
+  const qok = G.quality !== 'lite' && G.quality !== 'ink';
+  if (b === 'snow' || !qok) { if (GRASS_CARPET.root && GRASS_CARPET.root.visible) GRASS_CARPET.root.visible = false; return; }
+  if (!GRASS_CARPET.ready) initGrassCarpet();
+  const cam = camPos || CAM.pos;
+  const gy = terrainFnOf(b)(cam.x, cam.z);
+  if (cam.y - gy > 26) { GRASS_CARPET.root.visible = false; return; }
+  GRASS_CARPET.root.visible = true;
+  const cell = GRASS_CARPET.cell, G2 = GRASS_CARPET.grid, NC = 2 * G2 + 1;
+  const ccx = Math.floor(cam.x / cell), ccz = Math.floor(cam.z / cell);
+  if (ccx === GRASS_CARPET.lastCx && ccz === GRASS_CARPET.lastCz && GRASS_CARPET.lastBiome === b) return;
+  GRASS_CARPET.lastCx = ccx; GRASS_CARPET.lastCz = ccz; GRASS_CARPET.lastBiome = b;
+  for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) {
+    const im = GRASS_CARPET.chunks[j * NC + i];
+    const cx = ccx + i - G2, cz = ccz + j - G2;
+    const key = b + ':' + cx + ':' + cz;
+    if (im.userData.cellKey !== key) _fillGrassChunk(im, b, cx, cz);
+  }
+};
+window.initGrassCarpet = initGrassCarpet;

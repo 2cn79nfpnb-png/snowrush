@@ -1171,6 +1171,8 @@ function applyTimeOfDay(i) {
 /* ---------------- 世界更新 ---------------- */
 function updateWorld(dt, camPos, time) {
   W.time = time;
+  if (W.envU) W.envU.uTime.value = time;              // v3.3：水波 / 草丛风摆 / 云影共用动画时间
+  if (window.updateBiomeGrassCarpet) window.updateBiomeGrassCarpet(camPos, time);
   // 太阳光跟随（让阴影方向一致，仅方向性）
   W.sky.position.copy(camPos);
   W.skyU.uTime.value = time;

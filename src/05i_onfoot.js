@@ -214,6 +214,8 @@ function footAttack() {
     footTreeHit(t, b, FW.weapon === 'sword' ? 2 : 1);
     break;
   }
+  // v3.3 狩猎：前方近身有猎物则砍中（与砍树互不干扰）
+  if (window.huntAttack) huntAttack();
 }
 function footTreeHit(t, b, dmg) {
   t.hp -= dmg; t.shake = 0.3;
@@ -270,6 +272,11 @@ function refreshBag() {
   mkRow('🗡', '短刀', FW.weapon === 'knife' ? '装备中 · 按 C/✊ 挥砍 · 砍树需 3 刀' : '已收好 · 砍树需 3 刀', FW.weapon === 'knife' ? [] : [['装备', () => { FW.weapon = 'knife'; footRefreshWeaponScale(); }]]);
   if (FW.inv.sword) mkRow('⚔', '长剑', FW.weapon === 'sword' ? '装备中 · 砍树 2 刀就倒' : '已收好 · 砍树 2 刀就倒', FW.weapon === 'sword' ? [] : [['装备', () => { FW.weapon = 'sword'; footRefreshWeaponScale(); }]]);
   else mkRow('⚔', '长剑', '未获得 · 草原巨石阵 / 森林古树王 / 雪山小镇附近可拾取', []);
+  // v3.3 狩猎
+  if (window.HUNT) {
+    const K = HUNT.kills;
+    mkRow('🏹', '狩猎', `草原/森林有 🦌梅花鹿 · 🐗野猪 · 🐇野兔：靠近会跑，追到它跑累喘气再 ✊ 挥砍（站着不动它们会放松警惕、鹿会自己走近；野猪会冲撞顶人，开车也能撞）· 本局已猎 ${HUNT.hunted} 只（鹿 ${K.deer || 0} · 猪 ${K.boar || 0} · 兔 ${K.rabbit || 0}）`, []);
+  }
 }
 function openBag() {
   if (G.sport !== 'foot') return;
@@ -285,6 +292,7 @@ function toggleBag() { if (G.sport !== 'foot') return; if (BAG.open) closeBag();
 function updateFoot(dt) {
   if (typeof updateFallingTrees === 'function') updateFallingTrees(dt);
   if (window.updateBiomeThermals) updateBiomeThermals(dt);
+  if (window.updateHunt) updateHunt(dt);
   const b = biomeOf(G.map), wd = waterDef(b);
   const steer = clamp((KEYS.left || TOUCH.left ? 1 : 0) - (KEYS.right || TOUCH.right ? 1 : 0) - (TOUCH.steerAnalog || 0), -1, 1);
   const fwdIn = !!(KEYS.tuck || TOUCH.tuck), backIn = !!(KEYS.brake || TOUCH.brake), sprint = !!(KEYS.boost || TOUCH.boost);
@@ -673,8 +681,10 @@ function footPrompt() {
       prHtml = t ? `${it.ic} 点黄色按钮 <b>${act}</b>` : `${it.ic} 按 <b>F</b> ${act}`;
       inter = 'item'; interTxt = `${it.ic} ${act}`;
     } else if (st === 'ground') {
+      const an = window.huntNearest ? huntNearest(12) : null;
       const tr = nearestBigTree(P.x, P.z, 7, biomeOf(G.map));
-      if (tr) prHtml = t ? '🌳 走近大树并往上推 = 爬树 · ✊ 挥砍砍树' : '🌳 走向大树 = 爬树 · <b>C</b> 挥砍砍树';
+      if (an) prHtml = an.state === 'flee' ? `${an.sp.icon} ${an.sp.name}受惊跑了！追上去，它跑累了会停下喘气` : (an.state === 'charge' ? `🐗 ${an.sp.name}冲过来了！侧身躲开再砍` : (an.key === 'boar' ? `🐗 发现${an.sp.name} · 别靠太近会冲撞，挥砍 3 下猎杀` : `${an.sp.icon} 发现${an.sp.name} · 站着别动它就不知道你 · 靠近后 ✊ 挥砍狩猎`));
+      else if (tr) prHtml = t ? '🌳 走近大树并往上推 = 爬树 · ✊ 挥砍砍树' : '🌳 走向大树 = 爬树 · <b>C</b> 挥砍砍树';
       else prHtml = t ? '🏃 摇杆移动 · ⚡冲刺 · ⬆跳跃 · ✊挥砍 · 🎒背包' : '🏃 <b>WASD</b>移动 · <b>Shift</b>冲刺 · <b>空格</b>跳跃 · <b>C</b>挥砍 · <b>F</b>互动 · <b>B</b>背包';
     }
   }
