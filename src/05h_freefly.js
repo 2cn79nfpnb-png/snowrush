@@ -183,11 +183,13 @@ function buildFreeflyZone(scene) {
 /* 地图切换时：显示/隐藏 自由飞行 或 滑翔伞图 的物体，并切换当前生效的热气流列表 */
 function syncSportMapMode() {
   const pg = W.pg; if (!pg) return;
+  const snow = (typeof biomeOf === 'function') ? biomeOf(G.map) === 'snow' : true;   // v3.7：飞到草原/森林时雪域滑翔伞物件整组隐藏
   const ff = G.map === 'freefly';
-  if (pg.courseG) pg.courseG.visible = !ff;
+  if (pg.courseG) pg.courseG.visible = snow && !ff;
   if (W.free && W.free.g) W.free.g.visible = ff;
   pg.thermals = (ff && W.free) ? W.free.thermals : (pg.courseThermals || pg.thermals);
 }
+window.syncSportMapMode = syncSportMapMode;
 
 function resetFreefly() {
   const fr = W.free; if (!fr) return;

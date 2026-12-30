@@ -594,7 +594,7 @@ const HUD = {
     if (comboStr !== this._comboShown) { this._comboShown = comboStr; $id('comboRow').textContent = comboStr; }
     const kmh = Math.round(P.speed * 3.6);
     $id('spdNum').textContent = kmh;
-    $id('spdFill').style.width = clamp(kmh / 190, 0, 1) * 100 + '%';
+    $id('spdFill').style.width = clamp(kmh / 250, 0, 1) * 100 + '%';
     { const rct = sportChipText(); if (this._rc !== rct) { this._rc = rct; $id('rideChip').textContent = rct; } }
     if ($id('boostFill')) $id('boostFill').style.width = (clamp(P.boostE, 0, 1) * 100).toFixed(0) + '%';
     if (G.sport === 'climb' && W.climb) $id('altTxt').textContent = `高度 ${Math.max(0, Math.round(P.y - W.climb.baseY))} / ${Math.round(W.climb.topY - W.climb.baseY)} m · 体力 ${Math.round(clamp(P.climbE, 0, 1) * 100)}%`;
@@ -607,12 +607,12 @@ const HUD = {
     }
     else if (G.sport === 'skydive' && window.SKY) {
       const agl = Math.max(0, Math.round(P.y - terrainH(P.x, P.z)));
-      $id('altTxt').textContent = `离地 ${agl} m · ${Math.round((P.speed || 0) * 3.6)} km/h · ${SKY.phase === 'free' ? '自由落体 · ⬆/空格 开伞' : '伞降滑翔'}`;
+      $id('altTxt').textContent = `离地 ${agl} m · ${Math.round((P.speed || 0) * 3.6)} km/h · ${SKY.phase === 'free' ? '自由落体 · ⬆/空格 开伞' : '伞降滑翔 · 空格/F 收伞俯冲'}`;
     }
     else if (G.sport === 'paraglide') {
       const cl = P.pgClimb || 0, vz = P.vy || 0;
       const sp2 = (P.pgSpiralT || 0) > 0.45;
-      const air = sp2 ? '🌀 螺旋下降' : cl > 0.4 ? `🌬 上升气流 +${cl.toFixed(1)} m/s` : '气流 —';
+      const air = P.pgCut ? '🪂 收伞俯冲' : sp2 ? '🌀 螺旋下降' : cl > 0.4 ? `🌬 上升气流 +${cl.toFixed(1)} m/s` : '气流 —';
       const vTxt = P.pgPhase === 'fly' ? ` · 升降 ${vz >= 0 ? '▲ +' : '▼ '}${vz.toFixed(1)} m/s` : '';
       if (G.map === 'freefly') {
         const nL = W.free ? W.free.landmarks.length : 13, fnd = P.pgLm || 0;
@@ -652,15 +652,20 @@ const HUD = {
       prHtml = P.wsFly ? (touch ? '🪽 左右转向 · 上推俯冲加速 / 下拉拉起（俯冲后拉能窜升）' : '🪽 <b>A/D</b>转向 · <b>W</b>俯冲加速 / <b>S</b>拉起（俯冲后拉能窜升）· <b>Shift</b>加速')
         : (touch ? '🪽 点右下 <b>⬆</b> 蓄力跳按钮起飞' : '🪽 按 <b>空格</b> 起飞，开始翼装飞行');
     } else if (G.sport === 'paraglide') {
-      if (P.pgPhase === 'fly') prHtml = touch ? '🪂 摇杆转向 · 上推俯冲加速 / 下拉拉伞（冲出速度再拉能荡起来）· 朝上坡飞有坡面升力 · 蓝柱=热气流'
-        : '🪂 <b>A/D</b> 转向 · <b>W</b> 俯冲 / <b>S</b> 拉伞（冲出速度再拉能荡起来）· 朝上坡飞有坡面升力 · 蓝柱=热气流';
+      if (P.pgPhase === 'fly') {
+        if (P.pgCut) prHtml = touch ? '🪂 收伞俯冲中！快速下降 · 点黄色按钮 <b>🪂 开伞</b>（离地太低会摔）' : '🪂 收伞俯冲中！快速下降 · 按 <b>空格 / F</b> 开伞（离地太低会摔）';
+        else prHtml = touch ? '🪂 摇杆转向 · 上推加速 / 下拉拉伞 · 点黄色按钮 <b>🪂 收伞</b> 俯冲下降 · 蓝柱=热气流'
+          : '🪂 <b>A/D</b> 转向 · <b>W</b> 加速 / <b>S</b> 拉伞 · <b>空格/F</b> 收伞俯冲 → 再按开伞 · 蓝柱=热气流';
+        inter = 'pg'; interTxt = P.pgCut ? '🪂 开伞' : '🪂 收伞';
+      }
       else if (P.pgPhase === 'run') prHtml = '🏃 助跑拉伞中…';
       else prHtml = touch ? '🪂 点右下 <b>🪂 起飞</b> 按钮助跑起飞' : '🪂 按 <b>空格</b> 助跑起飞（伞翼已经撑在头顶）';
     } else if (G.sport === 'foot' && window.footPrompt) {
       const fp = footPrompt(); prHtml = fp.prHtml; inter = fp.inter; interTxt = fp.interTxt;
     } else if (G.sport === 'skydive') {
-      if (window.SKY && SKY.phase === 'free') prHtml = touch ? '🪂 自由落体 · 上推俯冲 / 下拉展体 · 左右转向 · 点 <b>🪂</b> 开伞' : '🪂 自由落体 · <b>W</b>俯冲 / <b>S</b>展体减速 · <b>A/D</b>转向 · <b>空格</b>开伞';
-      else prHtml = touch ? '🪂 伞降中 · 上推加速 / 下拉减速 · 找块平地着陆' : '🪂 伞降中 · <b>W</b>加速 / <b>S</b>减速 · 找块平地着陆';
+      if (window.SKY && SKY.phase === 'free') prHtml = touch ? '🪂 自由落体 / 收伞俯冲 · 上推俯冲 / 下拉展体 · 左右转向 · 点 <b>🚀</b> 开伞' : '🪂 自由落体 / 收伞俯冲 · <b>W</b>俯冲 / <b>S</b>展体减速 · <b>A/D</b>转向 · <b>空格/F</b> 开伞';
+      else prHtml = touch ? '🪂 伞降中 · 上推加速 / 下拉减速 · 点黄色按钮 <b>🪂 收伞</b> 俯冲下降 · 雪地落地直接滑雪' : '🪂 伞降中 · <b>W</b>加速 / <b>S</b>减速 · <b>空格/F</b> 收伞俯冲 → 再按开伞 · 雪地落地直接滑雪';
+      inter = 'sky'; interTxt = (window.SKY && SKY.phase === 'canopy') ? '🪂 收伞' : '🪂 开伞';
     }
     if (prHtml !== this._prKey) {
       this._prKey = prHtml;
@@ -843,7 +848,8 @@ function startMission(id) {
 function interactAction() {
   if (!G.started || G.paused) return;
   if (G.sport === 'foot') { if (window.footInteract) footInteract(); return; }
-  if (G.sport === 'skydive') { if (window.SKY && SKY.phase === 'free') P.jumpBufT = 0.2; return; }
+  if (G.sport === 'skydive') { if (window.skyToggleCanopy) skyToggleCanopy(); return; }   // v3.7：伞降 ↔ 收伞俯冲 切换
+  if (G.sport === 'paraglide' && P.pgPhase === 'fly') { if (window.pgToggleCanopy) pgToggleCanopy(); return; }
   if (tryBoardLift()) return;
   if (mountSnowmobile()) return;
 }

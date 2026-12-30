@@ -428,6 +428,8 @@ function placeForSport() {
     P.vx = P.vz = P.vy = 0; P.speed = 0; P.grounded = true; P.lift = null;
     P.pgPhase = 'ground'; P.pgT = 0; P.pgSpeed = 0; P.pgRoll = 0; P.pgPitch = 0; P.pgClimb = 0; P.pgSeat = 0; P.pgLanded = false;
     P.pgSpiralT = 0; P.pgSpiralOn = false; P.pgFlyT = 0;
+    P.pgCut = false; P.pgOpenT = 0; P._pgJmpEdge = false;
+    if (pg.wing) pg.wing.visible = true;
     P.boostT = 0; P.boostE = 1;
     if (window.resetTrack) resetTrack();
     return;
@@ -472,6 +474,7 @@ function applySportVisual() {
 function chooseMap(id) {
   const m = SPORTS.find(s => s.id === id) || SPORTS[0];
   const prevMap = G.map;
+  if (m.id === 'paraglide' || m.id === 'freefly') G._pgMap = m.id;   // v3.7：飞出雪域再飞回来时回到这张图
   G.map = m.id; G.sport = m.sport;
   if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { console.warn('applyBiomeScene', e); } }
   if (G.sport === 'foot' && window.closeBag) { try { closeBag(); } catch (e) { } }
@@ -677,6 +680,28 @@ function syncWingModel(dt, steer) {
 }
 
 /* ---------------- 滑翔伞：助跑起飞 → 伞翼滑翔 / 热气流盘升 / 螺旋下降 → 着陆 ---------------- */
+/* v3.7 手动收伞 / 开伞：飞行中按 空格 或 F 收伞 → 重力俯冲快速下降 → 再按开伞（伞翼充气期间还在掉高，开太低会摔） */
+function pgToggleCanopy() {
+  const pg = W.pg; if (!pg || G.sport !== 'paraglide') return false;
+  if (P.pgPhase !== 'fly') return false;
+  if (!P.pgCut) {
+    P.pgCut = true; P.pgOpenT = 0;
+    P.pgSpiralT = 0; P.pgSpiralOn = false;
+    P.vy = clamp(P.vy || -1.5, -26, -1.5);
+    if (pg.wing) pg.wing.visible = false;
+    if (window.HUD) HUD.toast('🪂 收伞！重力俯冲快速下降 · 再按 空格 / F 开伞', '#ffb35e');
+    if (window.sfxWhoosh) sfxWhoosh();
+  } else {
+    P.pgCut = false; P.pgOpenT = 0.95;
+    P.pgSpeed = clamp(P.pgSpeed || 12, 10.5, 18);
+    if (pg.wing) pg.wing.visible = true;
+    if (window.HUD) HUD.toast('🪂 开伞！伞翼充气中，离地太低会来不及', '#9be6ff');
+    if (window.sfxThump) sfxThump(0.35);
+  }
+  return true;
+}
+window.pgToggleCanopy = pgToggleCanopy;
+
 function updateParaglide(dt) {
   const pg = W.pg; if (!pg) return;
   updatePgThermals(dt);
@@ -717,7 +742,7 @@ function updateParaglide(dt) {
     P.pgRoll = damp(P.pgRoll || 0, steer * 0.12, 5, dt);
     if (P.pgT > 0.62) {
       P.pgPhase = 'fly'; P.pgFlyT = 0;
-      P.pgSpeed = Math.max(9.4, sp); P.vy = 2.0;
+      P.pgSpeed = Math.max(10.5, sp); P.vy = 2.0; P.pgCut = false; P.pgOpenT = 0;
       P.y = Math.max(P.y + 0.5, terrainH(P.x, P.z) + 4.2); P.grounded = false;
       if (window.HUD) HUD.toast('🪂 起飞成功！左右转向 · 上推俯冲 / 下拉拉伞（可荡起来）· 朝上坡飞有坡面升力 · 蓝柱热气流盘旋爬升', '#9be6ff');
       if (window.sfxWhoosh) sfxWhoosh();
@@ -729,9 +754,46 @@ function updateParaglide(dt) {
   /* ———— 飞行中 ———— */
   P.pgT = (P.pgT || 0) + dt;
   P.pgFlyT = (P.pgFlyT || 0) + dt;
-  const trim = 11.4;
+  // v3.7 手动收伞 / 开伞：飞行中按 空格 或 F 收伞 → 俯冲快速下降 → 再按开伞
+  const jumpEdge = jmp && !P._pgJmpEdge; P._pgJmpEdge = jmp;
+  if (jumpEdge) pgToggleCanopy();
+  if (P.pgOpenT > 0) P.pgOpenT = Math.max(0, P.pgOpenT - dt);
+  const bm = biomeOf(G.map);
+
+  if (P.pgCut) {
+    /* —— 收伞俯冲（v3.7）：重力加速下坠，水平惯性滑行；再按 空格/F 开伞 —— */
+    const diveTgt = (upIn && !dnIn) ? 19 : (dnIn ? 10.5 : 14.5);
+    P.pgSpeed = damp(P.pgSpeed || 13, diveTgt, 1.4, dt);
+    const spD = P.pgSpeed;
+    P.yaw = wrapA(P.yaw + steer * 1.05 * dt);
+    const gDive = 24 + ((upIn && !dnIn) ? 4 : 0) - (dnIn ? 9 : 0);
+    P.vy = Math.max(-46, (P.vy || -2) - gDive * dt);
+    P.x += Math.sin(P.yaw) * spD * dt;
+    P.z += Math.cos(P.yaw) * spD * dt;
+    if (Math.abs(P.x) >= CROSS_LIM || Math.abs(P.z) >= CROSS_LIM) { if (window.crossBiomeByEdge) crossBiomeByEdge(); }
+    P.y += P.vy * dt;
+    P.vx = Math.sin(P.yaw) * spD; P.vz = Math.cos(P.yaw) * spD;
+    P.speed = Math.hypot(spD, P.vy); P.grounded = false; P.pgClimb = 0; P.pgFlare = 0;
+    const ceilD = (biomeOf(G.map) === 'snow' && G.map === 'freefly') ? pg.baseY + 570 : terrainH(P.x, P.z) + 420;
+    if (P.y > ceilD) { P.y = ceilD; if (P.vy > 0) P.vy = 0; }
+    P.pgPitch = damp(P.pgPitch || 0, clamp(Math.atan2(-P.vy, Math.max(3, spD)), -0.95, 0.75), 5, dt);
+    P.pgRoll = damp(P.pgRoll || 0, steer * 0.30, 4.5, dt);
+    const gy3 = terrainH(P.x, P.z);
+    if (P.pgFlyT > 0.3 && P.y <= gy3 + 1.05) {
+      if (window.HUD) HUD.toast('💥 没开伞直接砸地！回到起飞台', '#ff8f6b');
+      if (window.sfxThump) sfxThump(1);
+      if (window.restoreSnowMapForSport) restoreSnowMapForSport();
+      placeForSport(); applySportVisual();
+      if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
+      return;
+    }
+    syncParaglideModel(dt);
+    return;
+  }
+
+  const trim = 14.2;
   let tgt = trim;
-  if (upIn && !dnIn) tgt = 17.5; else if (dnIn && !upIn) tgt = 6.6;
+  if (upIn && !dnIn) tgt = 21.5; else if (dnIn && !upIn) tgt = 8.2;
   P.pgSpeed = damp(P.pgSpeed, tgt, upIn ? 1.55 : 1.25, dt);
   const sp = P.pgSpeed;
   // 螺旋下降：双刹 + 同侧压杆 持续 0.45 秒才触发（避免刹车转向时误入）
@@ -740,68 +802,56 @@ function updateParaglide(dt) {
   const spiral = P.pgSpiralT > 0.45;
   if (spiral && !P.pgSpiralOn) { P.pgSpiralOn = true; if (window.HUD) HUD.toast('🌀 螺旋下降！松开转向或双刹即可改出', '#ffb35e'); }
   else if (!spiral && P.pgSpiralOn) { P.pgSpiralOn = false; }
-  const turnRate = 0.46 + (dnIn ? 0.30 : 0) + (spiral ? 0.75 : 0);
+  const turnRate = 0.52 + (dnIn ? 0.30 : 0) + (spiral ? 0.75 : 0);
   P.yaw = wrapA(P.yaw + steer * turnRate * dt);
-  // 下沉率：配平 ~1.35 m/s；速度杆俯冲掉高快；双刹拉伞减速
-  let sink = 0.50 + sp * sp * 0.0065 + Math.abs(steer) * 0.30;
+  // 下沉率：配平 ~1.6 m/s（v3.7 提速后滑翔比仍约 8:1）；速度杆俯冲掉高快；双刹拉伞减速
+  let sink = 0.42 + sp * sp * 0.0060 + Math.abs(steer) * 0.30;
   if (upIn && !dnIn) sink += 1.1;
   if (spiral) sink += 11.2;
-  // 拉伞升力（v3.2）：双刹把速度换成升力——俯冲攒到 17 m/s 再拉伞能「荡」起来，速度太低就换不到
-  const flare = (dnIn && !spiral) ? clamp(0.30 * (sp - 7.2), 0, 4.2) : 0;
-  // 上升力量：热气流（柱心最强）+ 坡面升力（朝着上坡飞）
-  const lift = pgLiftAt(P.x, P.z, P.y);
+  // 拉伞升力（v3.2）：双刹把速度换成升力——俯冲攒到 21 m/s 再拉伞能「荡」起来，速度太低就换不到
+  const flare = (dnIn && !spiral) ? clamp(0.30 * (sp - 8.6), 0, 4.6) : 0;
+  // 上升力量：热气流 / 本地图气流柱 + 坡面升力（朝着上坡飞）
+  const lift = bm === 'snow' ? pgLiftAt(P.x, P.z, P.y) : (typeof biomeLiftAt === 'function' ? biomeLiftAt(bm, P.x, P.z, P.y) : 0);
   const ridge = pgRidgeLift(P.x, P.z, P.yaw, sp);
   P.pgClimb = lift + ridge;
   P.pgFlare = flare;
   P.vy = lift + ridge + flare - sink;
+  // 开伞充气期（v3.7）：伞翼刚展开还没吃满风，仍会快速掉高——开得太低会摔
+  if (P.pgOpenT > 0) { const k = P.pgOpenT / 0.95; P.vy -= 13.5 * k * k; }
   P.x += Math.sin(P.yaw) * sp * dt;
   P.z += Math.cos(P.yaw) * sp * dt;
+  if (Math.abs(P.x) >= CROSS_LIM || Math.abs(P.z) >= CROSS_LIM) { if (window.crossBiomeByEdge) crossBiomeByEdge(); }
   P.y += P.vy * dt;
   P.vx = Math.sin(P.yaw) * sp; P.vz = Math.cos(P.yaw) * sp;
   P.speed = sp; P.grounded = false;
-  const lim = WORLD - 90;
-  if (Math.abs(P.x) > lim || Math.abs(P.z) > lim) { P.x = clamp(P.x, -lim, lim); P.z = clamp(P.z, -lim, lim); P.yaw = wrapA(P.yaw + 1.0 * dt); }
-  const ceil = pg.baseY + (G.map === 'freefly' ? 570 : 240);
+  const ceil = (biomeOf(G.map) === 'snow') ? pg.baseY + (G.map === 'freefly' ? 570 : 240) : terrainH(P.x, P.z) + 340;
   if (P.y > ceil) { P.y = ceil; if (P.vy > 0) P.vy = 0; }
   const pitchT = clamp(Math.atan2(-P.vy, Math.max(2.5, sp)), -0.42, 0.62);
   P.pgPitch = damp(P.pgPitch || 0, spiral ? 0.5 : pitchT, 4.5, dt);
   P.pgRoll = damp(P.pgRoll || 0, steer * (spiral ? 0.85 : 0.42 + (dnIn ? 0.15 : 0)), 4.5, dt);
   // 自由飞行图：飞近发现地标（纯探索加分，没有穿环）
   if (G.map === 'freefly') checkFreeLandmarks();
-  // 着陆：下降率 < 3.6 m/s 且速度 < 13.6 m/s 为安全
-  const gy2 = terrainH(P.x, P.z);
-  if (P.pgFlyT > 0.5 && P.y <= gy2 + 1.15) {
-    if (G.map === 'freefly') {
-      // 自由飞行：落到哪算哪，不设靶圈
-      if (-P.vy < 3.6 && sp < 13.6) {
-        P.pgPhase = 'landed'; P.pgLanded = true;
-        P.y = gy2; P.vy = 0; P.pgSpeed = 0; P.speed = 0; P.vx = P.vz = 0; P.pgClimb = 0; P.grounded = true;
-        if (window.HUD) HUD.toast(`🪂 平稳着陆 · 地标 ${P.pgLm || 0}/${W.free.landmarks.length} · 用时 ${(P.pgT || 0).toFixed(0)} 秒 · 按 🪂/空格 回起飞台再飞`, '#7dffb0');
-        if (window.sfxThump) sfxThump(0.45);
-      } else {
-        if (window.HUD) HUD.toast('💥 落地太重（螺旋没改出 / 速度太快）！回到起飞台', '#ff8f6b');
-        if (window.sfxThump) sfxThump(1);
-        placeForSport(); applySportVisual();
-        return;
-      }
-      syncParaglideModel(dt);
-      return;
-    }
-    if (-P.vy < 3.6 && sp < 13.6) {
-      P.pgPhase = 'landed'; P.pgLanded = true;
-      P.y = gy2; P.vy = 0; P.pgSpeed = 0; P.speed = 0; P.vx = P.vz = 0; P.pgClimb = 0; P.grounded = true;
+  // 着陆（v3.7）：下降率 < 4.6 m/s 且速度 < 19.5 m/s 且伞已充好为安全 → 雪原直接转滑雪 / 草原森林转徒步 / 湖里转游泳
+  const gyL = terrainH(P.x, P.z);
+  if (P.pgFlyT > 0.5 && P.y <= gyL + 1.15) {
+    if (-P.vy < 4.6 && sp < 19.5 && P.pgOpenT <= 0.02) {
+      const wasFree = G.map === 'freefly';
       G.score += 600;
-      const dl = Math.hypot(P.x - pg.landX, P.z - pg.landZ);
-      if (dl < pg.landR) {
-        G.score += 1500;
-        if (window.HUD) HUD.toast(`🎯 正中靶圈！+2100 · 用时 ${(P.pgT || 0).toFixed(0)} 秒 · 空格再飞`, '#7dffb0');
-        if (window.sfxDing) sfxDing(990, 0.4);
-      } else if (window.HUD) HUD.toast(`🪂 安全着陆！+600 · 空格再飞一次`, '#7dffb0');
+      let ring = false;
+      if (!wasFree && biomeOf(G.map) === 'snow') {
+        ring = Math.hypot(P.x - pg.landX, P.z - pg.landZ) < pg.landR;
+        if (ring) G.score += 1500;
+      }
       if (window.sfxThump) sfxThump(0.45);
+      if (window.sfxDing && ring) sfxDing(990, 0.4);
+      if (window.HUD) HUD.toast(ring ? `🎯 正中靶圈！+2100 · 用时 ${(P.pgT || 0).toFixed(0)} 秒` : (wasFree ? `🪂 平稳着陆 +600 · 地标 ${P.pgLm || 0}/${W.free.landmarks.length} · 用时 ${(P.pgT || 0).toFixed(0)} 秒` : '🪂 安全着陆 +600'), '#7dffb0');
+      if (window.landConvert) landConvert('paraglide', gyL);
     } else {
-      if (window.HUD) HUD.toast('💥 落地太重（螺旋没改出 / 速度太快）！回到起飞台', '#ff8f6b');
+      if (window.HUD) HUD.toast('💥 落地太重（螺旋没改出 / 速度太快 / 开伞太晚）！回到起飞台', '#ff8f6b');
       if (window.sfxThump) sfxThump(1);
+      if (window.restoreSnowMapForSport) restoreSnowMapForSport();
       placeForSport(); applySportVisual();
+      if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
       return;
     }
   }
@@ -812,8 +862,10 @@ function syncParaglideModel(dt, titleMode) {
   const m = P.model; const pg = W.pg; if (!m) return;
   const ph = titleMode ? 'ground' : (P.pgPhase || 'ground');
   const flying = ph === 'fly';
+  const cut = flying && !!P.pgCut;   // v3.7 收伞俯冲：伞翼隐藏、人物改成自由落体展臂姿态
   const t = G.time || 0;
-  P.pgSeat = damp(P.pgSeat || 0, flying ? 1 : 0, 7, dt || 0.016);
+  if (pg && pg.wing) pg.wing.visible = !cut;
+  P.pgSeat = damp(P.pgSeat || 0, flying && !cut ? 1 : 0, 7, dt || 0.016);
   const seat = P.pgSeat;
   m.root.position.set(P.x, P.y, P.z);
   m.root.rotation.order = 'YXZ';
@@ -831,6 +883,15 @@ function syncParaglideModel(dt, titleMode) {
   }
   const r = m.rig; if (!r) return;
   const steer = flying ? clamp((P.pgRoll || 0) / 0.45, -1, 1) : 0;
+  if (cut) {
+    r.armL.sh.rotation.set(-0.35, 0, -1.05); r.armR.sh.rotation.set(-0.35, 0, 1.05);
+    r.armL.el.rotation.set(-0.55, 0, 0); r.armR.el.rotation.set(-0.55, 0, 0);
+    r.legL.hip.rotation.set(0.12, 0, 0.22); r.legR.hip.rotation.set(0.12, 0, -0.22);
+    r.legL.knee.rotation.set(0.35, 0, 0); r.legR.knee.rotation.set(0.35, 0, 0);
+    r.pelvis.rotation.set(0, 0, 0);
+    r.torso.rotation.set(0.10, steer * 0.05, 0); r.head.rotation.set(-0.5, steer * 0.2, 0);
+    return;
+  }
   const legPh = ph === 'run' ? Math.sin((P.pgT || 0) * 15) * 0.7 : 0;
   const sw = Math.sin(t * 1.9 + 0.6) * 0.05 * seat;
   const hipL = lerp(0.03, -1.22, seat) + legPh, hipR = lerp(0.03, -1.22, seat) - legPh;

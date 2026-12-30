@@ -85,7 +85,7 @@ function terrainH_snow(x, z) {
   }
   // 世界边缘外：收拢
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge > 1400) h -= (edge - 1400) * 0.08;
+  if (edge > 1376) h = lerp(h, 16, smoothstep(1376, 1536, edge));   // v3.7 三图衔接带：边界 160 m 内平滑降到 16 m 等高低地，雪原/草原/森林边界无缝
   return h;
 }
 /* 地形分发：草原 / 森林 / 雪山（其余模式共用雪山地形） */
@@ -162,8 +162,8 @@ const RIDES = {
     carveSlow: 0.010, jumpV: 5.8, chargeV: 4.2, boost: 1.05, accel: 4.8, airCtrl: 1.1, radius: 0.85,
   },
   moto: {
-    name: '雪地摩托', emoji: '🏍', desc: '有油门就不怕平路，爬坡神器',
-    maxSpeed: 50, turnRate: 1.7, grip: 8.5, gravityScale: 1.0, drag0: 0.018, drag1: 0.0020, brake: 12.0,
+    name: '雪地摩托', emoji: '🏍', desc: '有油门就不怕平路，爬坡神器 · 极速 250 km/h',
+    maxSpeed: 69.5, turnRate: 1.7, grip: 8.5, gravityScale: 1.0, drag0: 0.018, drag1: 0.0020, brake: 12.0,
     carveSlow: 0.004, jumpV: 5.0, chargeV: 2.2, boost: 1.0, accel: 9.5, airCtrl: 0.8, radius: 1.2, engine: true, stick: 1.75,
   },
   tube: {

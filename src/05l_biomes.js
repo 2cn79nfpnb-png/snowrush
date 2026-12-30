@@ -30,7 +30,7 @@ function terrainH_grass(x, z) {
   const dS = Math.hypot(x - B_GRASS_SPAWN.x, z - B_GRASS_SPAWN.z);
   h = lerp(h, 76, (1 - smoothstep(60, 200, dS)) * 0.92);
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge > 1400) h -= (edge - 1400) * 0.08;
+  if (edge > 1376) h = lerp(h, 16, smoothstep(1376, 1536, edge));   // v3.7 三图衔接带：边界 160 m 内平滑降到 16 m 等高低地，雪原/草原/森林边界无缝
   return h;
 }
 
@@ -57,7 +57,7 @@ function terrainH_forest(x, z) {
   const dS = Math.hypot(x - B_FOREST_SPAWN.x, z - B_FOREST_SPAWN.z);
   h = lerp(h, 86, (1 - smoothstep(55, 190, dS)) * 0.92);
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge > 1400) h -= (edge - 1400) * 0.08;
+  if (edge > 1376) h = lerp(h, 16, smoothstep(1376, 1536, edge));   // v3.7 三图衔接带：边界 160 m 内平滑降到 16 m 等高低地，雪原/草原/森林边界无缝
   return h;
 }
 
@@ -931,3 +931,126 @@ window.setGrassCarpetPerfScale = function (sc) {
   for (const im of GRASS_CARPET.chunks) im.count = Math.max(0, Math.floor(im.userData.per * sc));
 };
 window.initGrassCarpet = initGrassCarpet;
+
+/* =====================================================================
+ * v3.7 生态衔接：雪原 ↔ 苍翠草原 ↔ 远古森林，边界相连、可以直接飞过去 / 走进去
+ *   · 三张图边缘 160 m 都平滑降到 16 m 低地（各 terrainH_* 末尾的衔接带），边界处等高无缝
+ *   · 飞行中（滑翔伞 / 自由飞行 / 跳伞 / 徒步翼装·滑翔伞·滑翔机）飞到边界 → 自动切到相邻生态，
+ *     从对侧边界同一高度继续飞（速度 / 高度 / 计时都不重置）
+ *   · 环序：雪原 →(向东/向南) 草原 →(同向) 森林 →(同向) 雪原；反向飞就倒着走
+ *   · 徒步地面跑出边界也会走进相邻生态
+ * ===================================================================== */
+const CROSS_LIM = WORLD - 2;
+const BIOME_RING = ['snow', 'grass', 'forest'];
+function snowSportMapId() {
+  if (G.sport === 'paraglide') return G._pgMap === 'freefly' ? 'freefly' : 'paraglide';
+  if (G.sport === 'skydive') return 'skydive';
+  if (G.sport === 'foot') return 'snowfoot';
+  if (G.sport === 'wingsuit') return 'wingsuit';
+  return 'snow';
+}
+function mapIdForBiome(b) { return b === 'snow' ? snowSportMapId() : b; }
+function biomeDisplayName(b) { return b === 'grass' ? '🌿 苍翠草原' : b === 'forest' ? '🌲 远古森林' : '🏔 雪域'; }
+function refreshMapButtons() {
+  try {
+    document.querySelectorAll('#mapRow .mapBtn').forEach(b => b.classList.toggle('on', b.dataset.map === G.map));
+    document.querySelectorAll('#pMapRow .pBtn').forEach(b => b.classList.toggle('on', b.dataset.map === G.map));
+  } catch (e) { }
+}
+function crossBiomeByEdge() {
+  const from = biomeOf(G.map);
+  let dir = 0;
+  if (P.x >= CROSS_LIM) { P.x = -CROSS_LIM; dir = 1; }
+  else if (P.x <= -CROSS_LIM) { P.x = CROSS_LIM; dir = -1; }
+  else if (P.z >= CROSS_LIM) { P.z = -CROSS_LIM; dir = 1; }
+  else if (P.z <= -CROSS_LIM) { P.z = CROSS_LIM; dir = -1; }
+  else return false;
+  const to = BIOME_RING[(BIOME_RING.indexOf(from) + dir + 3) % 3];
+  G.map = mapIdForBiome(to);
+  if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { console.warn('applyBiomeScene', e); } }
+  if (G.sport === 'paraglide' && window.syncSportMapMode) { try { syncSportMapMode(); } catch (e) { } }
+  const gy = terrainH(P.x, P.z);
+  if (G.sport === 'foot' && window.FW && FW.state === 'ground') P.y = gy + 0.05;
+  else if (P.y < gy + 6) P.y = gy + 6;
+  if (window.HUD) HUD.toast(`✈ 飞越边界 → ${biomeDisplayName(to)}`, '#9be6ff');
+  if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
+  refreshMapButtons();
+  return to;
+}
+
+/* 平稳着陆后的去向（滑翔伞 / 自由飞行 / 跳伞通用）：
+ *   · 雪原 → 收起伞具直接变成滑雪（当前雪具），落点就是起点
+ *   · 草原 / 森林 → 切换徒步探索；落在湖里 → 直接游泳 */
+function landConvert(mode, gy) {
+  const b = biomeOf(G.map);
+  const wd = (typeof waterDef === 'function') ? waterDef(b) : null;
+  if (window.W && W.pg && W.pg.wing && W.pg.wing.parent) W.pg.wing.parent.remove(W.pg.wing);
+  if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.3 && P.y <= wd.wy + 1.6) {
+    G.sport = 'foot';
+    if (window.applySportVisual) applySportVisual();
+    if (window.footPlaceAt) footPlaceAt(P.x, P.z, P.yaw);
+    if (window.enterSwim) enterSwim(true);
+    if (window.HUD) HUD.toast('💦 落进湖里 → 直接游泳！', '#8fe6ff');
+  } else if (b === 'snow') {
+    G.map = 'snow'; G.sport = 'snow';
+    if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { } }
+    P.y = gy; P.vy = 0; P.vx = 0; P.vz = 0; P.speed = 0; P.grounded = true; P.airTime = 0;
+    P.spinAngle = P.spinTarget = P.flipAngle = P.flipTarget = 0; P.boardFlipT = 0; P.crashT = 0; P.invuln = 1.5;
+    P.charging = false; P.charge = 0; P.grab = false; P.grabTime = 0; P.vyGround = 0; P.prevGY = P.y;
+    P.boostT = 0; P.boostE = 1; P.lift = null;
+    G.combo = 0; G.comboTimer = 0;
+    P.modelRide = null; rebuildRiderModel(true);
+    if (P.model) { P.model.root.visible = true; P.model.root.position.set(P.x, P.y, P.z); }
+    if (window.resetTrack) resetTrack();
+    if (window.W && W.snowmobile) W.snowmobile.g.visible = true;
+    CAM.lookYaw = 0; CAM.lookPitch = 0;
+    if (window.HUD) HUD.toast(`🪂 平稳落地 → 直接${RIDES[G.ride].emoji}${RIDES[G.ride].name}滑雪！落点即起点`, '#7dffb0');
+  } else {
+    G.sport = 'foot';
+    if (window.applySportVisual) applySportVisual();
+    if (window.footPlaceAt) footPlaceAt(P.x, P.z, P.yaw);
+    if (window.HUD) HUD.toast(`🪂 平稳落地 → 切换${biomeDisplayName(b)}徒步探索！`, '#7dffb0');
+  }
+  if (window.HUD) { try { HUD.onRideChanged(); } catch (e) { } try { HUD.syncSportUI(); } catch (e) { } try { HUD.refreshPause(); } catch (e) { } }
+  refreshMapButtons();
+}
+
+/* 摔了之后把地图切回雪域（飞过界再摔时用） */
+function restoreSnowMapForSport() {
+  if (biomeOf(G.map) === 'snow') return G.map;
+  G.map = snowSportMapId();
+  if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { } }
+  if (G.sport === 'paraglide' && window.syncSportMapMode) { try { syncSportMapMode(); } catch (e) { } }
+  return G.map;
+}
+
+/* v3.7：雪域里骑雪地摩托冲过地图边界 → 进入草原/森林，直接换成越野摩托继续骑（速度保留） */
+function crossToFootMoto() {
+  const px = P.x, pz = P.z, pyaw = P.yaw;
+  const spd = Math.hypot(P.vx || 0, P.vz || 0) || 0;
+  // 雪地摩托留在雪场边沿（下次回雪域还能骑）
+  if (window.W && W.snowmobile) {
+    W.snowmobile.x = clamp(px, -CROSS_LIM, CROSS_LIM); W.snowmobile.z = clamp(pz, -CROSS_LIM, CROSS_LIM);
+    W.snowmobile.yaw = pyaw; W.snowmobile.g.visible = true;
+    W.snowmobile.g.position.set(W.snowmobile.x, terrainH(W.snowmobile.x, W.snowmobile.z), W.snowmobile.z);
+    W.snowmobile.g.rotation.y = pyaw;
+  }
+  const to = crossBiomeByEdge();
+  if (!to) return false;
+  G.sport = 'foot';
+  if (window.applySportVisual) { try { applySportVisual(); } catch (e) { console.warn('applySportVisual', e); } }
+  if (window.spawnFootMotoMount) {
+    spawnFootMotoMount(P.x, P.z, pyaw, Math.min(spd, 69.5));
+  } else if (window.footPlaceAt) footPlaceAt(P.x, P.z, pyaw);
+  if (window.HUD) { try { HUD.onRideChanged(); } catch (e) { } try { HUD.syncSportUI(); } catch (e) { } try { HUD.refreshPause(); } catch (e) { } }
+  refreshMapButtons();
+  return true;
+}
+window.crossToFootMoto = crossToFootMoto;
+window.buildBiomeItems = buildBiomeItems;
+window.crossBiomeByEdge = crossBiomeByEdge;
+window.landConvert = landConvert;
+window.restoreSnowMapForSport = restoreSnowMapForSport;
+window.snowSportMapId = snowSportMapId;
+window.CROSS_LIM = CROSS_LIM;
+window.refreshMapButtons = refreshMapButtons;

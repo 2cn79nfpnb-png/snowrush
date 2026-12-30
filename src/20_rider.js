@@ -710,17 +710,22 @@ function updatePlayer(dt) {
       const ns = Math.max(0, speed - R.brake * dt);
       vx *= ns / speed; vz *= ns / speed;
     }
-    // 限速
+    // 限速（v3.7：雪地摩托硬顶 250 km/h = 69.5 m/s，氮气 / 俯身也不突破）
     speed = Math.hypot(vx, vz);
-    const vmax = R.maxSpeed * (tuck ? 1.06 : 1) * (P.boostT > 0 ? 1.24 : 1);
+    const vmax = G.ride === 'moto' ? R.maxSpeed : R.maxSpeed * (tuck ? 1.06 : 1) * (P.boostT > 0 ? 1.24 : 1);
     if (speed > vmax) { vx *= vmax / speed; vz *= vmax / speed; speed = vmax; }
     P.vx = vx; P.vz = vz;
 
     // 位移
     P.x += vx * dt; P.z += vz * dt;
+    // v3.7：骑雪地摩托冲过地图边界 → 直接跨进相邻生态（草原 / 森林），换越野摩托继续骑，速度保留
+    if (G.ride === 'moto' && (Math.abs(P.x) >= CROSS_LIM || Math.abs(P.z) >= CROSS_LIM) && window.crossToFootMoto) {
+      if (crossToFootMoto()) return;
+    }
     // 边界
-    if (Math.abs(P.x) > WORLD - 30 || Math.abs(P.z) > WORLD - 30) {
-      P.x = clamp(P.x, -(WORLD - 30), WORLD - 30); P.z = clamp(P.z, -(WORLD - 30), WORLD - 30);
+    const wLim = G.ride === 'moto' ? CROSS_LIM : WORLD - 30;   // v3.7：雪地摩托一直开到衔接带边沿（-2 m）再跨进草原/森林
+    if (Math.abs(P.x) > wLim || Math.abs(P.z) > wLim) {
+      P.x = clamp(P.x, -wLim, wLim); P.z = clamp(P.z, -wLim, wLim);
       P.vx *= -0.3; P.vz *= -0.3;
       if (window.HUD) HUD.toast('已到雪场边界', '#ffd23f');
     }

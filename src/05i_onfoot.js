@@ -22,7 +22,7 @@ const FW = {
 const BAG = { open: false };
 
 function clampWorld(nx, nz) {
-  const lim = WORLD - 70;
+  const lim = WORLD - 2;   // v3.7：边界 160 m 是等高衔接带（16 m 低地），可以走到 / 飞到边沿再跨图
   return [clamp(nx, -lim, lim), clamp(nz, -lim, lim)];
 }
 
@@ -214,9 +214,43 @@ function enterWingsuit() {
   HUD.toast('🪽 翼装滑翔！上推俯冲加速 / 下拉拉起（俯冲后拉能窜升）· F 立即卸掉翼装', '#9be6ff');
   if (window.sfxWhoosh) sfxWhoosh();
 }
+/* v3.7：跨生态时把当前载具挂到新地图的拾取物组里（继续可见可骑） */
+function adoptFootItem(mt) {
+  const it = mt && mt.item; if (!it) return;
+  const nb = biomeOf(G.map);
+  const grp = BIOME.objs[nb + '_items'];
+  if (grp && it.mesh.parent !== grp) grp.add(it.mesh);
+  let list = BIOME.items[nb];
+  if (!list) { if (window.buildBiomeItems) list = buildBiomeItems(nb); else list = BIOME.items[nb] = []; }
+  if (list && !list.includes(it)) list.push(it);
+  it.x = P.x; it.z = P.z; it.y = terrainH(P.x, P.z);
+  it.mesh.position.set(it.x, it.y + (mt.type === 'sled' ? 0.02 : 0), it.z);
+  it.mesh.rotation.set(0, P.yaw, 0);
+}
+window.adoptFootItem = adoptFootItem;
+/* v3.7：在草原 / 森林里刷一辆越野摩托并直接骑上（雪地摩托跨界过来时用） */
+function spawnFootMotoMount(x, z, yaw, spd) {
+  const b = biomeOf(G.map);
+  let list = BIOME.items[b];
+  if (!list) { if (window.buildBiomeItems) list = buildBiomeItems(b); else list = BIOME.items[b] = []; }
+  const grp = BIOME.objs[b + '_items'];
+  const def = ITEM_DEFS.moto;
+  const y = terrainH(x, z);
+  const mesh = pickupTemplate('moto').clone(true);
+  mesh.position.set(x, y, z); mesh.rotation.set(0, yaw, 0);
+  if (grp) grp.add(mesh);
+  const it = { type: 'moto', ic: def.ic, name: def.name, kind: def.kind, ride: def.ride, bag: def.bag, x, y, z, yaw, mesh, taken: true };
+  list.push(it);
+  FW.mount = { type: 'moto', item: it, spd: spd || 0, air: false, vy: 0, visPitch: 0, visRoll: 0, wheels: null };
+  FW.state = 'mount'; FW.tree = null; FW.airT = 0; FW.vy = 0; FW.gSpd = 0; P.grounded = true;
+  P.y = y; P.vx = Math.sin(yaw) * (spd || 0); P.vz = Math.cos(yaw) * (spd || 0); P.speed = spd || 0;
+  if (window.HUD) HUD.toast(`🏍 冲进${biomeDisplayName(b)}！直接换越野摩托继续飙（极速 250 km/h）`, '#ffd23f');
+  return it;
+}
+window.spawnFootMotoMount = spawnFootMotoMount;
 function deployFootPg() {
-  FW.state = 'pg'; FW.pgSpeed = clamp(Math.max(9, (FW.gSpd || 0) * 0.6 + 6), 8, 15); FW.pgRoll = 0; FW.pgPitch = 0; FW.vy = 0; P.grounded = false;
-  HUD.toast('🪂 滑翔伞展开！上推俯冲 / 下拉拉伞（冲出速度再拉能荡起来）· 朝上坡飞有坡面升力 · F 收伞', '#9be6ff');
+  FW.state = 'pg'; FW.pgSpeed = clamp(Math.max(10.5, (FW.gSpd || 0) * 0.6 + 8), 10.5, 17); FW.pgRoll = 0; FW.pgPitch = 0; FW.vy = 0; P.grounded = false;
+  HUD.toast('🪂 滑翔伞展开！上推俯冲 / 下拉拉伞 · F 收伞 → 自由落体俯冲 → 空中 ⬆/空格 再开伞', '#9be6ff');
   if (window.sfxWhoosh) sfxWhoosh();
 }
 function enterSwim(splash) {
@@ -401,7 +435,7 @@ function updateFoot(dt) {
   if (window.updateSurvival) updateSurvival(dt);
   if (window.updateArrows) updateArrows(dt);
   if (window.updateFishing) updateFishing(dt);
-  const b = biomeOf(G.map), wd = waterDef(b);
+  let b = biomeOf(G.map), wd = waterDef(b);   // v3.7：跨生态后要刷新
   const steer = clamp((KEYS.left || TOUCH.left ? 1 : 0) - (KEYS.right || TOUCH.right ? 1 : 0) - (TOUCH.steerAnalog || 0), -1, 1);
   const fwdIn = !!(KEYS.tuck || TOUCH.tuck), backIn = !!(KEYS.brake || TOUCH.brake);
   const sprint = !!(KEYS.boost || TOUCH.boost) && (!window.survCanSprint || survCanSprint());
@@ -422,6 +456,11 @@ function updateFoot(dt) {
       FW.gSpd = damp(FW.gSpd || 0, tgt, 7, dt);
       if (Math.abs(FW.gSpd) > 0.05) P.yaw = wrapA(P.yaw + steer * (1.9 + (Math.abs(FW.gSpd) > 7.5 ? 0.5 : 0)) * dt * (FW.gSpd >= 0 ? 1 : -1));
       let nx = P.x + Math.sin(P.yaw) * FW.gSpd * dt, nz = P.z + Math.cos(P.yaw) * FW.gSpd * dt;
+      // v3.7：走到地图边沿 → 直接走进相邻生态（雪原↔草原↔森林，地形在边界等高衔接）
+      if (Math.abs(nx) >= CROSS_LIM || Math.abs(nz) >= CROSS_LIM) {
+        P.x = nx; P.z = nz;
+        if (window.crossBiomeByEdge) { const to = crossBiomeByEdge(); if (to) { P.grounded = true; break; } }
+      }
       [nx, nz] = clampWorld(nx, nz);
       // 大树：挡住去路；顶着树往前走 = 上树
       const T = BIOME.trees[b]; let hitTree = null;
@@ -541,9 +580,9 @@ function updateFoot(dt) {
       const kL = clamp(FW.wSpd / 26, 0.35, 1.05);
       FW.vy = clamp(FW.wSpd * Math.sin(FW.wPitch) * 0.82 * (FW.wPitch > 0 ? kL : 1) - sink, -34, 14);
       const hsp = FW.wSpd * Math.cos(FW.wPitch);
-      let nx = P.x + Math.sin(P.yaw) * hsp * dt, nz = P.z + Math.cos(P.yaw) * hsp * dt;
-      [nx, nz] = clampWorld(nx, nz);
-      P.x = nx; P.z = nz; P.y += FW.vy * dt;
+      P.x += Math.sin(P.yaw) * hsp * dt; P.z += Math.cos(P.yaw) * hsp * dt;
+      if (Math.abs(P.x) >= CROSS_LIM || Math.abs(P.z) >= CROSS_LIM) { if (window.crossBiomeByEdge && crossBiomeByEdge()) { b = biomeOf(G.map); wd = waterDef(b); } }
+      P.y += FW.vy * dt;
       FW.wRoll = damp(FW.wRoll, steer * 0.92, 5, dt);
       P.speed = FW.wSpd; P.vx = Math.sin(P.yaw) * hsp; P.vz = Math.cos(P.yaw) * hsp;
       if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.55 && P.y <= wd.wy + 0.35) { P.y = wd.wy - 0.42; enterSwim(); break; }
@@ -557,29 +596,29 @@ function updateFoot(dt) {
 
     case 'pg': {
       // v3.2：上推俯冲加速（掉高快） / 下拉拉伞（速度换升力，俯冲后拉能荡起来）
-      const tgt = (fwdIn && !backIn) ? 17.5 : (backIn && !fwdIn ? 6.6 : 11.4);
+      const tgt = (fwdIn && !backIn) ? 21.5 : (backIn && !fwdIn ? 8.2 : 14.2);   // v3.7 滑翔伞提速
       FW.pgSpeed = damp(FW.pgSpeed, tgt, fwdIn ? 1.55 : 1.25, dt);
       const sp = FW.pgSpeed;
       const spiral = backIn && Math.abs(steer) > 0.62;
       P.yaw = wrapA(P.yaw + steer * (spiral ? 1.75 : 0.46) * dt);
-      let sink = 0.50 + sp * sp * 0.0065 + Math.abs(steer) * 0.30 + (fwdIn && !backIn ? 1.1 : 0) + (spiral ? 11.0 : 0);
-      const flare = (backIn && !spiral) ? clamp(0.30 * (sp - 7.2), 0, 4.2) : 0;
+      let sink = 0.42 + sp * sp * 0.0060 + Math.abs(steer) * 0.30 + (fwdIn && !backIn ? 1.1 : 0) + (spiral ? 11.0 : 0);
+      const flare = (backIn && !spiral) ? clamp(0.30 * (sp - 8.6), 0, 4.6) : 0;
       // 上升力量：雪地热气流 + 草原/森林本地图热气流柱 + 坡面升力（朝上坡飞）
       let lift = (b === 'snow' && typeof pgLiftAt === 'function') ? pgLiftAt(P.x, P.z, P.y) : 0;
       if (typeof biomeLiftAt === 'function') lift = Math.max(lift, biomeLiftAt(b, P.x, P.z, P.y));
       const ridge = (typeof pgRidgeLift === 'function') ? pgRidgeLift(P.x, P.z, P.yaw, sp) : 0;
       FW.lift = lift + ridge;
       FW.vy = lift + ridge + flare - sink;
-      let nx = P.x + Math.sin(P.yaw) * sp * dt, nz = P.z + Math.cos(P.yaw) * sp * dt;
-      [nx, nz] = clampWorld(nx, nz);
-      P.x = nx; P.z = nz; P.y += FW.vy * dt;
+      P.x += Math.sin(P.yaw) * sp * dt; P.z += Math.cos(P.yaw) * sp * dt;
+      if (Math.abs(P.x) >= CROSS_LIM || Math.abs(P.z) >= CROSS_LIM) { if (window.crossBiomeByEdge && crossBiomeByEdge()) { b = biomeOf(G.map); wd = waterDef(b); } }
+      P.y += FW.vy * dt;
       P.speed = sp; P.vx = Math.sin(P.yaw) * sp; P.vz = Math.cos(P.yaw) * sp;
       FW.pgRoll = damp(FW.pgRoll, steer * 0.46, 4.5, dt);
       FW.pgPitch = damp(FW.pgPitch, clamp(Math.atan2(-FW.vy, Math.max(2.5, sp)), -0.42, 0.62), 4.5, dt);
       if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.55 && P.y <= wd.wy + 0.35) { P.y = wd.wy - 0.42; enterSwim(); break; }
       const gy = terrainH(P.x, P.z);
       if (P.y <= gy + 1.05) {
-        if (-FW.vy < 4.4 && sp < 15) { P.y = gy; FW.state = 'ground'; FW.gSpd = 0; FW.vy = 0; P.grounded = true; HUD.toast('🪂 平稳着陆！', '#9be6ff'); if (window.sfxThump) sfxThump(0.35); }
+        if (-FW.vy < 4.6 && sp < 19.5) { P.y = gy; FW.state = 'ground'; FW.gSpd = 0; FW.vy = 0; P.grounded = true; HUD.toast('🪂 平稳着陆！', '#9be6ff'); if (window.sfxThump) sfxThump(0.35); }
         else footCrash();
       }
       break;
@@ -589,7 +628,7 @@ function updateFoot(dt) {
       const mt = FW.mount; if (!mt) { FW.state = 'ground'; break; }
       if (mt.type === 'glider') { updateFootGlider(dt, b, steer, fwdIn, backIn, sprint); break; }
       if (mt.type === 'jeep' || mt.type === 'atv') { updateFootCar(dt, b, mt, steer, fwdIn, backIn, sprint); break; }
-      const cfg = mt.type === 'moto' ? { vmax: 30, acc: 13, turn: 1.35, rev: -3.2, coast: 0.35 }
+      const cfg = mt.type === 'moto' ? { vmax: 69.5, acc: 16, turn: 1.35, rev: -3.2, coast: 0.35 }   // v3.7：越野摩托极速 250 km/h
         : mt.type === 'sled' ? { vmax: 26, acc: 5.5, turn: 1.25, rev: -2.0, coast: 0.22 }
           : { vmax: 14.5, acc: 8, turn: 1.75, rev: -2.6, coast: 0.9 };
       let spd = mt.spd || 0;
@@ -600,9 +639,23 @@ function updateFoot(dt) {
       else if (backIn) { spd -= (spd > 0.6 ? cfg.acc * 1.6 : cfg.acc * 0.7) * dt; if (spd < cfg.rev) spd = cfg.rev; }
       else spd *= Math.exp(-cfg.coast * dt);
       spd += slope * 7.5 * dt * (mt.type === 'sled' ? 1.25 : 0.9);
-      spd = clamp(spd, cfg.rev, cfg.vmax * 1.3);
+      spd = clamp(spd, cfg.rev, mt.type === 'moto' ? cfg.vmax : cfg.vmax * 1.3);   // v3.7：摩托硬顶 250 km/h
       P.yaw = wrapA(P.yaw + steer * cfg.turn * dt * clamp(Math.abs(spd) / 4 + 0.25, 0, 1) * (spd >= 0 ? 1 : -1));
       let nx = P.x + Math.sin(P.yaw) * spd * dt, nz = P.z + Math.cos(P.yaw) * spd * dt;
+      // v3.7：骑着摩托 / 雪橇 / 自行车冲出地图边界 → 直接进入相邻生态（载具跟着一起过去，继续骑）
+      if (Math.abs(nx) >= CROSS_LIM || Math.abs(nz) >= CROSS_LIM) {
+        P.x = nx; P.z = nz; P.y = terrainH(P.x, P.z);
+        if (window.crossBiomeByEdge) {
+          const to = crossBiomeByEdge();
+          if (to) {
+            b = biomeOf(G.map); wd = waterDef(b);
+            adoptFootItem(mt);
+            mt.spd = spd; P.y = terrainH(P.x, P.z); P.grounded = true;
+            P.speed = Math.abs(spd); P.vx = Math.sin(P.yaw) * spd; P.vz = Math.cos(P.yaw) * spd;
+            break;
+          }
+        }
+      }
       [nx, nz] = clampWorld(nx, nz);
       const T = BIOME.trees[b];
       if (T) for (const t of T.list) {
@@ -712,7 +765,7 @@ function updateFootCar(dt, b, mt, steer, fwdIn, backIn, sprint) {
 }
 
 function updateFootGlider(dt, b, steer, fwdIn, backIn, sprint) {
-  const mt = FW.mount, item = mt.item, wd = waterDef(b);
+  const mt = FW.mount, item = mt.item; let wd = waterDef(b);   // v3.7：跨生态要刷新水点
   let spd = mt.spd || 14;
   spd = damp(spd, fwdIn ? 27 : backIn ? 17 : 22, 0.9, dt);
   FW.glSpd = spd;
@@ -721,9 +774,9 @@ function updateFootGlider(dt, b, steer, fwdIn, backIn, sprint) {
   const sink = 1.35 + Math.abs(steer) * 0.5 + (fwdIn ? 0.55 : 0) + (backIn ? 1.0 : 0);
   FW.glRoll = damp(FW.glRoll, steer * 0.55, 4, dt);
   const vy = lift - sink;
-  let nx = P.x + Math.sin(P.yaw) * spd * dt, nz = P.z + Math.cos(P.yaw) * spd * dt;
-  [nx, nz] = clampWorld(nx, nz);
-  P.x = nx; P.z = nz; P.y += vy * dt;
+  P.x += Math.sin(P.yaw) * spd * dt; P.z += Math.cos(P.yaw) * spd * dt;
+  if (Math.abs(P.x) >= CROSS_LIM || Math.abs(P.z) >= CROSS_LIM) { if (window.crossBiomeByEdge && crossBiomeByEdge()) { b = biomeOf(G.map); wd = waterDef(b); } }
+  P.y += vy * dt;
   P.speed = spd; P.vx = Math.sin(P.yaw) * spd; P.vz = Math.cos(P.yaw) * spd;
   if (wd && Math.hypot(P.x - wd.x, P.z - wd.z) < wd.r * 1.32 && terrainH(P.x, P.z) < wd.wy - 0.55 && P.y <= wd.wy + 0.4) {
     footDismount(false); item.mesh.position.set(P.x, wd.wy - 0.35, P.z); P.y = wd.wy - 0.42; enterSwim(); return;
@@ -780,7 +833,7 @@ function footPrompt() {
     prHtml = t ? '🪽 翼装 · 左右转向 · 上推俯冲加速 / 下拉拉起（俯冲后拉能窜升）' : '🪽 <b>A/D</b>转向 · <b>W</b>俯冲加速 / <b>S</b>拉起（俯冲后拉能窜升）· <b>Shift</b>加速';
     inter = 'ws'; interTxt = '🪽 卸掉翼装';
   } else if (st === 'pg') {
-    prHtml = t ? '🪂 滑翔中 · 摇杆转向 · 上推俯冲加速 / 下拉拉伞（冲出速度再拉能荡起来）· 朝上坡飞有升力' : '🪂 <b>A/D</b>转向 · <b>W</b>俯冲 / <b>S</b>拉伞（冲出速度再拉能荡起来）· 朝上坡飞有坡面升力 · <b>S</b>+转向=螺旋下降';
+    prHtml = t ? '🪂 滑翔中 · 摇杆转向 · 上推加速 / 下拉拉伞 · 点黄色按钮 <b>🪂 收伞</b> 俯冲，空中再点开伞' : '🪂 <b>A/D</b>转向 · <b>W</b>加速 / <b>S</b>拉伞 · <b>F</b> 收伞俯冲 → 空中 <b>⬆/空格</b> 再开伞 · <b>S</b>+转向=螺旋下降';
     inter = 'pg'; interTxt = '🪂 收伞';
   } else if (st === 'mount') {
     const mt = FW.mount; if (mt) {
