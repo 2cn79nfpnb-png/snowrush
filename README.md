@@ -1,5 +1,11 @@
 # 极限运动模拟器 XTREME
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![在线试玩](https://img.shields.io/badge/GitHub%20Pages-在线试玩-brightgreen)](https://2cn79nfpnb-png.github.io/snowrush/)
+[![GitHub](https://img.shields.io/badge/GitHub-snowrush-blue?logo=github)](https://github.com/2cn79nfpnb-png/snowrush)
+
+**MIT 开源的 3D 开放世界极限运动 + 草原生存沙盒**（单文件 HTML，浏览器直接玩；同一份代码打成安卓 APK）。
+
 自己写的 3D 开放世界极限运动沙盒（前身是《雪境狂飙 SNOWRUSH》）。**单文件 HTML**（Three.js r149 内联、贴图 base64 内嵌），断网也能玩；同一份 `index.html` 直接打成 **安卓 APK**。
 
 **v3.0 大改造**：删掉了 AI 陪滑/陪飞同伴，重做成「**多张超大地图 + 徒步沙盒 + 极限运动合集**」——
