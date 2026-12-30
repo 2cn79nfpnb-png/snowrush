@@ -522,6 +522,8 @@ function crashPlayer(reason) {
 function landing(groundY, gx, gz) {
   const R = RIDES[G.ride];
   P.y = groundY; P.grounded = true;
+  // 落地后贴地速度直接取当前坡度 × 水平速度（以前留着落地冲击速度做初值，要过一会儿才收敛，期间会误判腾空）
+  P.vyGround = (gx || 0) * (P.vx || 0) + (gz || 0) * (P.vz || 0);
   const gs = Math.hypot(gx, gz);
   const nY = 1 / Math.sqrt(1 + gs * gs);
   const pendSpin = Math.abs(P.spinTarget - P.spinAngle);
@@ -724,22 +726,32 @@ function updatePlayer(dt) {
     }
     // 新地面
     const ny = terrainH(P.x, P.z) + rampExtra(P.x, P.z);
-    const climbVy = (ny - P.y) / Math.max(dt, 0.001);
-    P.vyGround = damp(P.vyGround, climbVy, 18, dt);
+    // v3.6.0 build24：沿坡垂直速度改用「(地形坡度 + 跳台坡度) × 水平速度」解析求解，不再用 (ny - P.y)/dt 硬除——
+    // 跳台边沿高度是断崖式截断的，硬除会得到 -150 m/s 的假速度，把车弹起来一路“连跳”飘在空中
+    const [ngx, ngz] = terrainGrad(P.x, P.z);
+    const [rgx, rgz] = W.ramps && W.ramps.length ? rampGrad(P.x, P.z) : [0, 0];
+    const climbVy = (ngx + rgx) * P.vx + (ngz + rgz) * P.vz;
+    P.vyGround = damp(P.vyGround, climbVy, 22, dt);
     const speedNow = Math.hypot(P.vx, P.vz);
     /* ---- 腾空判定：用弹道和地面比，而不是拍一个固定阈值 ----
        贴地时垂直速度 = 沿坡速度 vyGround；把下一帧的“自由落体位置”和地面比：
-       地面掉得比弹道还快 → 脚下空了 → 起跳腾空（凸坡口 / 断崖 / 岩石落差都会触发）。
-       反过来地面在弹道之上 → 被压回地面（凹坑 / 落地坡）。 */
+       地面掉得比弹道还快 → 脚下空了 → 起跳腾空（凸坡口 / 断崖 / 跳台口都会触发）。
+       反过来地面在弹道之上 → 被压回地面（凹坑 / 落地坡）。
+       v3.6.0 build24 物理修复（雪地摩托“一路连跳、飘在空中不落地”）：
+         · 删掉了「大落差就把垂直速度硬抬到 -3.5」的假腾空——以前下坡过个坎就被托起来飘 1~3 秒，
+           连着好几个坡就是“连跳”；现在起跳初速老老实实取当前坡面垂直速度（下坡 = 继续往下坠，落地就贴住）；
+         · 陡下坡（垂直速度已经明显向下）直接贴地走，不判腾空；
+         · RIDES 里新增 stick（贴地系数，雪地摩托 1.75 / 雪橇 1.45，其它 1.0）：重型载具要更大的坡度断口才离地。 */
+    const stick = R.stick || 1;
     const vyBall = clamp(P.vyGround, -34, 18);
     const ballY = P.y + vyBall * dt - 0.5 * GRAV * dt * dt;
     const gap = ballY - ny;                       // >0 地面低于弹道
-    const cliff = ny < P.y - (0.30 + speedNow * dt * 0.55 + 0.12);
-    if ((gap > 0.055 + speedNow * dt * 0.06 && speedNow > 5.5) || (cliff && speedNow > 3.0)) {
+    const cliff = ny < P.y - (0.30 + speedNow * dt * 0.55 + 0.12) * stick;
+    const downHill = vyBall < -(speedNow * 0.42 + 2.5) * stick;   // 陡下坡：贴地，不腾空
+    if ((gap > (0.055 + speedNow * dt * 0.06) * stick && speedNow > 5.5 && !downHill) || (cliff && speedNow > 3.0)) {
       P.grounded = false; P.airTime = 0.0001;
-      // 起跳初速：保留坡面垂直速度（上坡 = 被抛起，下坡 = 继续下坠），别硬塞一个正数
-      P.vy = clamp(vyBall, -16, 15);
-      if (gap > 0.9) P.vy = Math.max(P.vy, -3.5);   // 突然的大落差：先抬一下，手感上像“飞出去”
+      // 起跳初速 = 当前坡面垂直速度（上坡口 = 被抛起，下坡口 = 顺着下坠），保持真实抛物线
+      P.vy = clamp(vyBall, -34, 15);
       P.y = Math.max(ballY, ny + 0.02);
       P.vyGround = 0;
       P.spinAngle = P.spinTarget = 0; P.flipAngle = P.flipTarget = 0; P.boardFlipT = 0;

@@ -854,6 +854,22 @@ function rampExtra(x, z) {
   return e;
 }
 
+// v3.6.0 build24：跳台坡度解析梯度（与 rampExtra 同一条曲线 h = h·(u/len)^1.25 求导），
+// 车速沿坡垂直速度靠它算；不能用“朝前采样 rampExtra”去差——跳台顶端是截断的，采样跨过边沿会算出 -80 m/s 的假坡度
+function rampGrad(x, z) {
+  let ex = 0, ez = 0, eh = -1;
+  for (const r of W.ramps) {
+    const dx = x - r.x, dz = z - r.z;
+    if (Math.abs(dx) > r.len + 2 || Math.abs(dz) > r.len + 2) continue;
+    const s = Math.sin(r.yaw), c = Math.cos(r.yaw);
+    const u = dx * s + dz * c, v = dx * c - dz * s;
+    if (u < 0 || u > r.len || Math.abs(v) > r.w * 0.5) continue;
+    const h = r.h * Math.pow(u / r.len, 1.25);
+    if (h > eh) { eh = h; const d = r.h * 1.25 * Math.pow(Math.max(u / r.len, 1e-4), 0.25) / r.len; ex = d * s; ez = d * c; }
+  }
+  return [ex, ez];
+}
+
 /* ---------------- 缆车 ---------------- */
 const LIFT_DEFS = [
   { name: '云顶索道', a: [150, 905], b: [-20, -520] },

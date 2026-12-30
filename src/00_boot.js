@@ -154,7 +154,7 @@ const RIDES = {
   sled: {
     name: '雪橇', emoji: '🛷', desc: '直线狂飙，转弯全靠胆量',
     maxSpeed: 58, turnRate: 1.25, grip: 4.0, gravityScale: 1.10, drag0: 0.014, drag1: 0.0018, brake: 8.0,
-    carveSlow: 0.004, jumpV: 4.2, chargeV: 2.0, boost: 1.0, accel: 1.2, airCtrl: 0.6, radius: 1.05,
+    carveSlow: 0.004, jumpV: 4.2, chargeV: 2.0, boost: 1.0, accel: 1.2, airCtrl: 0.6, radius: 1.05, stick: 1.45,
   },
   skate: {
     name: '滑板', emoji: '🛹', desc: '蹬雪加速，飘移 Ollie 翻板',
@@ -164,7 +164,7 @@ const RIDES = {
   moto: {
     name: '雪地摩托', emoji: '🏍', desc: '有油门就不怕平路，爬坡神器',
     maxSpeed: 50, turnRate: 1.7, grip: 8.5, gravityScale: 1.0, drag0: 0.018, drag1: 0.0020, brake: 12.0,
-    carveSlow: 0.004, jumpV: 5.0, chargeV: 2.2, boost: 1.0, accel: 9.5, airCtrl: 0.8, radius: 1.2, engine: true,
+    carveSlow: 0.004, jumpV: 5.0, chargeV: 2.2, boost: 1.0, accel: 9.5, airCtrl: 0.8, radius: 1.2, engine: true, stick: 1.75,
   },
   tube: {
     name: '雪圈', emoji: '🛟', desc: '充气雪圈，原地打转、漂移最丝滑',
