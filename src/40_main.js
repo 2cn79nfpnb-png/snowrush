@@ -418,7 +418,7 @@ function bindKeyboard() {
       case 'Shift': KEYS.boost = true; break;
       case 'c': KEYS.grab = true; break;
       case 'q': doSpin(-1); break;
-      case 'e': doSpin(1); break;
+      case 'e': if (G.sport === 'foot' && window.survQuickEat) survQuickEat(); else doSpin(1); break;
       case 'z': doFlip(1); break;
       case 'x': doFlip(-1); break;
       case 'b': if (G.sport === 'foot') { if (window.toggleBag) toggleBag(); } else doBoardFlip(); break;

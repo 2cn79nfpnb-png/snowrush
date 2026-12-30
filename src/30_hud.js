@@ -293,7 +293,8 @@ const HUD = {
     }
     const bb = $id('bBoardFlip'); if (bb) bb.style.display = '';
     if (foot) {
-      setTxt('bJump', '⬆', '跳跃'); setTxt('bGrab', '⚔', '挥砍'); setTxt('bBoost', '⚡', '冲刺');
+      const bowW = window.FW && FW.weapon === 'bow';
+      setTxt('bJump', '⬆', '跳跃'); setTxt('bGrab', bowW ? '🏹' : '⚔', bowW ? (FW.aim ? '射箭' : '举弓') : '挥砍'); setTxt('bBoost', '⚡', '冲刺');
       ['bSpinL', 'bSpinR', 'bBoardFlip'].forEach(id => { const el = $id(id); if (el) el.style.display = 'none'; });
       const bf = $id('bFlip'); if (bf) { bf.style.display = ''; const i = bf.querySelector('.ic'), s3 = bf.querySelector('span:last-child'); if (i) i.textContent = '🎒'; if (s3) s3.textContent = '背包'; }
     } else if (sky) {

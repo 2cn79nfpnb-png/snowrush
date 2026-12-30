@@ -292,7 +292,8 @@ function updateHunt(dt) {
       if (d < 2.0) {           // 撞到玩家
         HUNT.knock.x = (dx / d) * 12; HUNT.knock.z = (dz / d) * 12; HUNT.knock.t = 0.30;
         if (groundState) FW.gSpd = -3.5;
-        HUD.toast('🐗 被野猪顶了个跟头！快拉开距离', '#ff8a5c');
+        if (window.survDamage && window.SURV && SURV.on) survDamage(2, '🐗 被野猪顶了个跟头！-1 ❤ · 快拉开距离');
+        else HUD.toast('🐗 被野猪顶了个跟头！快拉开距离', '#ff8a5c');
         if (window.sfxThump) sfxThump(0.5);
         a.state = 'walk'; a.t = 1.0; a.cd = 5.5; a.spd = sp.walk; a.dirYaw = a.yaw + Math.PI + (Math.random() - 0.5);
       } else if (a.chargeT <= 0 || d > 42) {
@@ -377,7 +378,7 @@ function huntAttack() {
   huntHit(best, FW.weapon === 'sword' ? 2 : 1);
   return true;
 }
-function huntHit(a, dmg, byCar) {
+function huntHit(a, dmg, byCar, src) {
   const b = biomeOf(G.map), tf = terrainFnOf(b);
   a.hp -= dmg; a.hitT = 0.24; a.stun = byCar ? 0.6 : (a.key === 'boar' ? 0.25 : 0.5);
   const kx = Math.sin(P.yaw), kz = Math.cos(P.yaw);
@@ -405,10 +406,11 @@ function huntHit(a, dmg, byCar) {
     a.state = 'dead'; a.deadT = 0; a.spd = 0; a.fallDir = Math.random() < 0.5 ? 1 : -1;
     HUNT.hunted++; HUNT.kills[a.key] = (HUNT.kills[a.key] || 0) + 1;
     G.score = (G.score || 0) + a.sp.score;
-    HUD.toast(`${byCar ? '🚙 撞倒' : a.sp.icon + ' 猎到'}${a.sp.name}！+${a.sp.score} 分 · 本局已狩猎 ${HUNT.hunted} 只`, '#ffd23f');
+    const meatMsg = window.survOnKill ? survOnKill(a) : '';
+    HUD.toast(`${byCar ? '🚙 撞倒' : src === 'bow' ? '🏹 射中' : a.sp.icon + ' 猎到'}${a.sp.name}！+${a.sp.score} 分 · 本局已狩猎 ${HUNT.hunted} 只${meatMsg}`, '#ffd23f');
     if (window.sfxDing) sfxDing(780, 0.36);
   } else if (!byCar) {
-    HUD.toast(`${a.sp.icon} 砍中${a.sp.name}！再补 ${a.hp} 刀`, '#ffd23f');
+    HUD.toast(`${src === 'bow' ? '🏹 射中' : a.sp.icon + ' 砍中'}${a.sp.name}！再补 ${a.hp} 刀`, '#ffd23f');
   }
   if (a.hp > 0) {
     if (byCar) { a.state = 'flee'; a.fleeT = 1.6; a.turnBias = Math.random() < 0.5 ? 1 : -1; }

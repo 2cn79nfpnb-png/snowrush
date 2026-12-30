@@ -93,6 +93,21 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:none;background:n
 #mini{width:124px;height:124px;display:block}
 #miniN{position:absolute;top:3px;right:5px;font-size:9px;font-weight:800;color:#fff;opacity:.75;text-shadow:0 1px 2px #000}
 
+/* v3.4 生存 HUD（草原 / 森林）+ 弓箭准星 */
+#survHud{position:absolute;left:calc(146px + var(--safe-l));top:calc(70px + var(--safe-t));padding:6px 10px 7px;border-radius:13px;background:rgba(5,11,22,.6);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px;min-width:112px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#survHearts{font-size:13px;line-height:1;letter-spacing:1px;white-space:nowrap}
+#survHearts .full{color:#ff4d6d;text-shadow:0 0 6px rgba(255,77,109,.5)}
+#survHearts .half{color:#ff9aae}
+#survHearts .empty{color:rgba(255,255,255,.2)}
+.survRow{display:flex;align-items:center;gap:5px}
+.survIc{font-size:11px;width:14px;text-align:center}
+.survBar{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
+.survBar i{display:block;height:100%;width:100%;border-radius:4px;background:linear-gradient(90deg,#ffb347,#ff7a3d)}
+.survBar.sta i{background:linear-gradient(90deg,#7dffb0,#2fd6a0)}
+#aimDot{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid rgba(255,255,255,.92);border-radius:50%;box-shadow:0 0 6px rgba(0,0,0,.6),inset 0 0 0 1px rgba(0,0,0,.35);pointer-events:none}
+#aimDot:after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#ffd23f}
+@media (max-height:470px){ #survHud{left:calc(114px + var(--safe-l));top:calc(56px + var(--safe-t));min-width:96px;padding:4px 8px 5px} #survHearts{font-size:11px} }
+
 /* 右上：FPS 面板（始终实时显示） */
 #fpsPanel{position:absolute;top:calc(8px + var(--safe-t));right:calc(10px + var(--safe-r));min-width:166px;padding:7px 11px 6px;border-radius:13px;
   background:rgba(5,11,22,.66);border:1px solid rgba(120,220,255,.3);box-shadow:0 4px 18px rgba(0,0,0,.35);text-align:right;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -392,7 +407,7 @@ html.ink #bagPanel *,html.ink #mpPanel *{color:#000!important;-webkit-text-fill-
   <div class="lEn">XTREME SPORTS SIMULATOR</div>
   <div id="loaderBar"><div id="loaderFill"></div></div>
   <div id="loaderTxt">正在唤醒雪山…</div>
-  <div id="loaderTip">v3.3.0 极限运动模拟器：塞尔达级草浪/动态湖水/云影 · 新增狩猎（梅花鹿/野猪/野兔）· 雪山 / 草原 / 森林大地图 · 越野车 · 爬树砍树 · 游泳 · 跳伞 · 飞行 · 联机</div>
+  <div id="loaderTip">v3.4.0 极限运动模拟器：草原生存（生命/饱食/体力/饥荒/摔伤）· 木弓射箭狩猎 · 砍树割草采集 · 背包合成（木棍/箭矢/木弓/火堆）· 火堆烤肉 · 塞尔达级草浪/动态湖水/云影 · 三张大地图 · 越野车 · 跳伞 · 飞行 · 联机</div>
 </div>
 
 <!-- ================= HUD ================= -->
@@ -408,6 +423,14 @@ html.ink #bagPanel *,html.ink #mpPanel *{color:#000!important;-webkit-text-fill-
     </div>
     <div id="miniWrap"><canvas id="mini" width="304" height="304"></canvas><div id="miniN">N↑</div></div>
   </div>
+
+  <!-- v3.4 生存 HUD：生命 / 饱食 / 体力 -->
+  <div id="survHud" class="hidden">
+    <div id="survHearts"></div>
+    <div class="survRow"><span class="survIc">🍖</span><div class="survBar"><i id="survHunFill"></i></div></div>
+    <div class="survRow"><span class="survIc">⚡</span><div class="survBar sta"><i id="survStaFill"></i></div></div>
+  </div>
+  <div id="aimDot" class="hidden"></div>
 
   <div id="fpsPanel">
     <div id="fpsTop"><div id="fpsNum">--</div><div id="fpsUnit">FPS</div></div>

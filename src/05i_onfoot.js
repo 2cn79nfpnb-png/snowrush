@@ -66,13 +66,33 @@ function attachFootWeapons() {
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   r.armR.hand.add(g);
   FW.swordG = g;
+  // v3.4 木弓模型（弓背朝前，握把在原点）
+  if (!FW.bowG) {
+    const bg = new THREE.Group();
+    const matBow = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.68 });
+    const matStr = new THREE.MeshStandardMaterial({ color: 0xf2efe4, roughness: 0.8 });
+    const matGrip2 = new THREE.MeshStandardMaterial({ color: 0x33261c, roughness: 0.85 });
+    const arc = new THREE.TorusGeometry(0.42, 0.024, 6, 16, Math.PI * 1.05);
+    arc.rotateZ(-Math.PI * 1.05 / 2); arc.rotateY(-Math.PI / 2); arc.translate(0, 0, -0.42);
+    const limb = new THREE.Mesh(arc, matBow);
+    const str = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.84, 0.007), matStr); str.position.z = -0.45;
+    const grip2 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.17, 7), matGrip2);
+    bg.add(limb, str, grip2);
+    bg.position.set(0, -0.16, 0.07); bg.visible = false;
+    bg.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    r.armR.hand.add(bg);
+    FW.bowG = bg;
+  }
   footRefreshWeaponScale();
 }
 function footRefreshWeaponScale() {
   if (!FW.swordG) return;
-  const sw = FW.weapon === 'sword';
+  const sw = FW.weapon === 'sword', bow = FW.weapon === 'bow';
   FW.swordG.scale.set(sw ? 1.25 : 1, sw ? 1.5 : 1, sw ? 1.3 : 1);
-  FW.swordG.visible = true;
+  FW.swordG.visible = !bow;
+  if (FW.bowG) FW.bowG.visible = bow;
+  if (!bow) FW.aim = false;
+  if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
 }
 function applyFootVisual() {
   if (!P.model) return;
@@ -124,6 +144,7 @@ function useFootItem(it) {
 /* ---------------- 交互（F / 黄色按钮） ---------------- */
 function footInteract() {
   if (G.sport !== 'foot' || !G.started) return;
+  if (FW.aim) { FW.aim = false; if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } } return; }
   if (FW.state === 'ws') { detachWingsuit(); return; }
   if (FW.state === 'pg') {
     FW.state = 'air'; FW.airT = 0.2; FW.vy = Math.min(FW.vy || -1, -1.5); FW.gSpd = Math.max(4, FW.pgSpeed * 0.8);
@@ -133,7 +154,16 @@ function footInteract() {
   if (FW.state === 'climb') { FW.state = 'air'; FW.airT = 0.1; FW.vy = 4.6; FW.gSpd = -3.5; FW.tree = null; return; }
   if (FW.state !== 'ground') return;
   const it = nearestFootItem(3.6);
-  if (it) useFootItem(it);
+  if (it) { useFootItem(it); return; }
+  // v3.4 火堆烹饪
+  const fire = window.survNearFire ? survNearFire(3.4) : null;
+  if (fire && window.SURV) {
+    if (SURV.inv.raw > 0) {
+      const n = SURV.inv.raw; SURV.inv.raw = 0; SURV.inv.cooked += n;
+      HUD.toast(`🔥 烤好了 ${n} 块熟肉！熟肉 +45 饱食 +6 生命（按 E 快速吃）`, '#ffd23f');
+      if (window.sfxDing) sfxDing(760, 0.3);
+    } else HUD.toast('🔥 火堆 · 打猎获得生肉后可以来这里烤成熟肉；站在火边还能缓慢回血', '#9be6ff');
+  }
 }
 
 function detachWingsuit() {
@@ -175,10 +205,12 @@ function enterSwim(splash) {
   }
 }
 function footCrash() {
-  HUD.toast('💥 摔得不轻！回到上一个安全点', '#ff8f6b'); if (window.sfxThump) sfxThump(1);
+  if (window.sfxThump) sfxThump(1);
   FW.state = 'ground'; FW.vy = 0; FW.tree = null; FW.mount = null; FW.wornWs = FW.inv.ws && FW.wornWs;
   P.x = FW.lastSafe.x; P.z = FW.lastSafe.z; P.y = terrainH(P.x, P.z); FW.gSpd = 0; FW.swimSpd = 0; P.grounded = true;
   CAM.lookYaw = 0; CAM.lookPitch = 0;
+  if (window.survDamage && window.SURV && SURV.on) survDamage(6, '💥 摔得不轻！-3 ❤ · 回到上一个安全点');
+  else HUD.toast('💥 摔得不轻！回到上一个安全点', '#ff8f6b');
 }
 function startClimb(t) {
   FW.state = 'climb'; FW.tree = t; FW.airT = 0; FW.vy = 0; FW.gSpd = 0; P.grounded = false; FW.climbT = 0;
@@ -200,8 +232,30 @@ function footDismount(keepToast) {
 function footAttack() {
   if (FW.swingCd > 0) return;
   if (FW.state !== 'ground' && FW.state !== 'air') return;
+  // v3.4 弓箭：装备木弓时，挥砍键 = 举弓瞄准 / 再按射箭
+  if (FW.weapon === 'bow' && window.SURV) {
+    if (!SURV.hasBow) { HUD.toast('🏹 还没有弓：背包「合成」里用 3 木棍 + 2 纤维 做一把', '#ffd23f'); FW.swingCd = 0.6; return; }
+    if (!FW.aim) {
+      FW.aim = true; FW.swingCd = 0.26; FW.swing = 0;
+      HUD.toast(`🏹 举弓瞄准（箭 ${SURV.inv.arrows} 支）· 拖动右侧屏幕 / 鼠标调准星 · 再按一次射箭`, '#9be6ff');
+      if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
+      return;
+    }
+    if (SURV.inv.arrows <= 0) {
+      HUD.toast('🏹 没箭了！背包合成：1 木棍 + 1 纤维 → 4 支箭', '#ff8a5c');
+      FW.aim = false; FW.swingCd = 0.3;
+      if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
+      return;
+    }
+    SURV.inv.arrows--; FW.swingCd = 0.55; FW.swing = 0.18;
+    bowFire();
+    if (SURV.inv.arrows <= 0) { FW.aim = false; HUD.toast('🏹 最后一支箭射出去了！', '#9be6ff'); }
+    if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
+    return;
+  }
   FW.swingCd = 0.42; FW.swing = 0.30; FW.swingDir = -FW.swingDir;
   if (window.sfxWhoosh) sfxWhoosh();
+  if (window.survSwingGather) survSwingGather();   // v3.4 挥砍顺手割草：纤维 / 浆果
   const b = biomeOf(G.map); const T = BIOME.trees[b]; if (!T) return;
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
   for (const t of T.list) {
@@ -232,15 +286,16 @@ function footTreeHit(t, b, dmg) {
     W.spray.head = (W.spray.head + 12) % W.spray.count; W.spray._dirty = true;
   }
   if (window.sfxThump) sfxThump(0.35);
+  const dropMsg = window.survOnTreeHit ? survOnTreeHit(t, dmg) : '';
   if (t.hp <= 0) {
     t.alive = false;
     hideBigTreeInstance(b, t);
     spawnFallingTree(b, t, Math.atan2(t.x - P.x, t.z - P.z));
     G.score = (G.score || 0) + 120;
-    HUD.toast(`🪓 大树砍倒了！+120 分（已砍 ${FTREES.down = (FTREES.down || 0) + 1} 棵）`, '#ffd23f');
+    HUD.toast(`🪓 大树砍倒了！+120 分（已砍 ${FTREES.down = (FTREES.down || 0) + 1} 棵）${dropMsg}`, '#ffd23f');
     if (window.sfxDing) sfxDing(660, 0.35);
   } else {
-    HUD.toast(`🪓 砍中大树！还差 ${t.hp} 刀`, '#ffd23f');
+    HUD.toast(`🪓 砍中大树！还差 ${t.hp} 刀${dropMsg}`, '#ffd23f');
   }
 }
 
@@ -277,6 +332,12 @@ function refreshBag() {
     const K = HUNT.kills;
     mkRow('🏹', '狩猎', `草原/森林有 🦌梅花鹿 · 🐗野猪 · 🐇野兔：靠近会跑，追到它跑累喘气再 ✊ 挥砍（站着不动它们会放松警惕、鹿会自己走近；野猪会冲撞顶人，开车也能撞）· 本局已猎 ${HUNT.hunted} 只（鹿 ${K.deer || 0} · 猪 ${K.boar || 0} · 兔 ${K.rabbit || 0}）`, []);
   }
+  // v3.4 木弓 + 生存 / 合成 / 吃
+  if (window.SURV) {
+    if (SURV.hasBow) mkRow('🎯', '木弓', FW.weapon === 'bow' ? `装备中 · 按 C/⚔ 举弓瞄准，再按射箭 · 箭 ${SURV.inv.arrows} 支` : `已收好 · 箭 ${SURV.inv.arrows} 支 · 装备后 C/⚔ 举弓瞄准`, FW.weapon === 'bow' ? [] : [['装备', () => survEquipWeapon('bow')]]);
+    else mkRow('🎯', '木弓', '未合成 · 下方「合成」里用 3 木棍 + 2 纤维 做一把（砍树→木材→木棍，挥砍割草→纤维）', []);
+    if (window.renderSurvBag) renderSurvBag(mkRow);
+  }
 }
 function openBag() {
   if (G.sport !== 'foot') return;
@@ -293,15 +354,22 @@ function updateFoot(dt) {
   if (typeof updateFallingTrees === 'function') updateFallingTrees(dt);
   if (window.updateBiomeThermals) updateBiomeThermals(dt);
   if (window.updateHunt) updateHunt(dt);
+  if (window.updateSurvival) updateSurvival(dt);
+  if (window.updateArrows) updateArrows(dt);
   const b = biomeOf(G.map), wd = waterDef(b);
   const steer = clamp((KEYS.left || TOUCH.left ? 1 : 0) - (KEYS.right || TOUCH.right ? 1 : 0) - (TOUCH.steerAnalog || 0), -1, 1);
-  const fwdIn = !!(KEYS.tuck || TOUCH.tuck), backIn = !!(KEYS.brake || TOUCH.brake), sprint = !!(KEYS.boost || TOUCH.boost);
+  const fwdIn = !!(KEYS.tuck || TOUCH.tuck), backIn = !!(KEYS.brake || TOUCH.brake);
+  const sprint = !!(KEYS.boost || TOUCH.boost) && (!window.survCanSprint || survCanSprint());
   P.jumpBufT = Math.max(0, (P.jumpBufT || 0) - dt);
   const jumpIn = !!(KEYS.jump || TOUCH.jump);
   const atkIn = !!(KEYS.grab || TOUCH.grab);
+  const atkEdge = atkIn && !FW._atkPrev; FW._atkPrev = atkIn;
   FW.swingCd = Math.max(0, FW.swingCd - dt);
   FW.swing = Math.max(0, FW.swing - dt);
-  if (atkIn && (FW.state === 'ground' || FW.state === 'air')) footAttack();
+  if (atkIn && (FW.state === 'ground' || FW.state === 'air')) {
+    if (FW.weapon === 'bow') { if (atkEdge) footAttack(); }   // 弓：点按（举弓 → 射箭）
+    else footAttack();                                          // 近战：按住连砍
+  }
 
   switch (FW.state) {
     case 'ground': {
@@ -370,6 +438,7 @@ function updateFoot(dt) {
       if (P.y <= gy) {
         P.y = gy;
         if (FW.vy < -15.5) { footCrash(); break; }
+        if (FW.vy < -11 && window.survDamage && window.SURV && SURV.on) survDamage(Math.min(8, Math.floor((-FW.vy - 9) * 0.6)), '💥 落地摔伤！');
         FW.state = 'ground'; FW.vy = 0; P.grounded = true;
         if (FW.gSpd > 7) FW.gSpd *= 0.55;
         if (window.sfxThump && FW.airT > 0.3) sfxThump(0.25);
@@ -630,7 +699,7 @@ function footCamera(dt) {
   if (CAM.lookHold > 0) CAM.lookHold -= dt; else { CAM.lookYaw = damp(CAM.lookYaw, 0, 2.4, dt); CAM.lookPitch = damp(CAM.lookPitch, 0, 2.4, dt); }
   CAM.lookYaw = clamp(CAM.lookYaw, -3.0, 3.0); CAM.lookPitch = clamp(CAM.lookPitch, -0.30, 0.95);
   const a = P.yaw + CAM.lookYaw, st = FW.state;
-  let dist = 4.9, hgt = 2.15, fov = 64, lookH = 1.4;
+  let dist = 4.9, hgt = 2.15, fov = 64, lookH = 1.4, side = 0;
   if (st === 'ws') { dist = 6.6; hgt = 2.0; fov = 66 + (FW.wSpd || 0) * 0.34; lookH = 1.2; }
   else if (st === 'pg') { dist = 12.5; hgt = 5.0; fov = 62; lookH = 2.6; }
   else if (st === 'mount') {
@@ -643,13 +712,14 @@ function footCamera(dt) {
     else { dist = 5.4; hgt = 2.5; fov = 66; }
   } else if (st === 'climb') { dist = 5.6; hgt = 1.5; fov = 62; lookH = 2.0; }
   else if (st === 'swim') { dist = 5.0; hgt = 1.6; fov = 64; lookH = 0.9; }
-  const tx = P.x - Math.sin(a) * dist, tz = P.z - Math.cos(a) * dist;
+  if (FW.aim && (st === 'ground' || st === 'air')) { dist = 2.6; hgt = 1.92; fov = 42; lookH = 1.5; side = 0.78; }
+  const tx = P.x - Math.sin(a) * dist + Math.cos(a) * side, tz = P.z - Math.cos(a) * dist - Math.sin(a) * side;
   const ty = Math.max(P.y + hgt + Math.sin(CAM.lookPitch) * 5.5, terrainH(tx, tz) + 0.9);
   CAM.pos.x = damp(CAM.pos.x, tx, 6, dt); CAM.pos.y = damp(CAM.pos.y, ty, 6, dt); CAM.pos.z = damp(CAM.pos.z, tz, 6, dt);
   const aL = P.yaw + CAM.lookYaw, cl = Math.cos(CAM.lookPitch);
-  CAM.look.x = damp(CAM.look.x, P.x + Math.sin(aL) * 4.2 * cl, 9, dt);
+  CAM.look.x = damp(CAM.look.x, P.x + Math.sin(aL) * 4.2 * cl + Math.cos(aL) * side, 9, dt);
   CAM.look.y = damp(CAM.look.y, P.y + lookH + Math.sin(CAM.lookPitch) * 4.5, 9, dt);
-  CAM.look.z = damp(CAM.look.z, P.z + Math.cos(aL) * 4.2 * cl, 9, dt);
+  CAM.look.z = damp(CAM.look.z, P.z + Math.cos(aL) * 4.2 * cl - Math.sin(aL) * side, 9, dt);
   CAM.fov = damp(CAM.fov, fov, 4, dt);
 }
 
@@ -657,6 +727,10 @@ function footCamera(dt) {
 function footPrompt() {
   const t = IS_TOUCH, st = FW.state;
   let prHtml = '', inter = '', interTxt = '';
+  if (FW.aim) {
+    const n = window.SURV ? SURV.inv.arrows : 0;
+    return { prHtml: t ? `🏹 瞄准中 · 拖动右侧屏幕微调准星 · 再按 🏹 射出（箭 ${n} 支）` : `🏹 瞄准中 · 鼠标 / 第二摇杆调准星 · 再按 <b>C</b> 射箭（剩 ${n} 支）`, inter: 'aim', interTxt: '✕ 放下弓' };
+  }
   if (st === 'ws') {
     prHtml = t ? '🪽 翼装 · 左右转向 · 上推俯冲加速 / 下拉拉起（俯冲后拉能窜升）' : '🪽 <b>A/D</b>转向 · <b>W</b>俯冲加速 / <b>S</b>拉起（俯冲后拉能窜升）· <b>Shift</b>加速';
     inter = 'ws'; interTxt = '🪽 卸掉翼装';
@@ -681,9 +755,15 @@ function footPrompt() {
       prHtml = t ? `${it.ic} 点黄色按钮 <b>${act}</b>` : `${it.ic} 按 <b>F</b> ${act}`;
       inter = 'item'; interTxt = `${it.ic} ${act}`;
     } else if (st === 'ground') {
+      const fire = window.survNearFire ? survNearFire(3.4) : null;
       const an = window.huntNearest ? huntNearest(12) : null;
       const tr = nearestBigTree(P.x, P.z, 7, biomeOf(G.map));
-      if (an) prHtml = an.state === 'flee' ? `${an.sp.icon} ${an.sp.name}受惊跑了！追上去，它跑累了会停下喘气` : (an.state === 'charge' ? `🐗 ${an.sp.name}冲过来了！侧身躲开再砍` : (an.key === 'boar' ? `🐗 发现${an.sp.name} · 别靠太近会冲撞，挥砍 3 下猎杀` : `${an.sp.icon} 发现${an.sp.name} · 站着别动它就不知道你 · 靠近后 ✊ 挥砍狩猎`));
+      if (fire) {
+        const rawN = window.SURV ? SURV.inv.raw : 0;
+        prHtml = t ? (rawN > 0 ? `🔥 火堆 · 点黄色按钮把 ${rawN} 块生肉烤熟` : '🔥 火堆 · 打猎得生肉后来这里烤 · 火边缓慢回血')
+          : (rawN > 0 ? `🔥 火堆 · 按 <b>F</b> 把 ${rawN} 块生肉烤成熟肉` : '🔥 火堆 · 打猎得到生肉后按 <b>F</b> 烤熟 · 站在火边缓慢回血');
+        inter = 'fire'; interTxt = rawN > 0 ? '🔥 烤肉' : '🔥 火堆';
+      } else if (an) prHtml = an.state === 'flee' ? `${an.sp.icon} ${an.sp.name}受惊跑了！追上去，它跑累了会停下喘气` : (an.state === 'charge' ? `🐗 ${an.sp.name}冲过来了！侧身躲开再砍` : (an.key === 'boar' ? `🐗 发现${an.sp.name} · 别靠太近会冲撞，挥砍 3 下猎杀` : `${an.sp.icon} 发现${an.sp.name} · 站着别动它就不知道你 · 靠近后 ✊ 挥砍狩猎`));
       else if (tr) prHtml = t ? '🌳 走近大树并往上推 = 爬树 · ✊ 挥砍砍树' : '🌳 走向大树 = 爬树 · <b>C</b> 挥砍砍树';
       else prHtml = t ? '🏃 摇杆移动 · ⚡冲刺 · ⬆跳跃 · ✊挥砍 · 🎒背包' : '🏃 <b>WASD</b>移动 · <b>Shift</b>冲刺 · <b>空格</b>跳跃 · <b>C</b>挥砍 · <b>F</b>互动 · <b>B</b>背包';
     }
@@ -769,6 +849,16 @@ function syncFootModel(dt, steer) {
     r.armR.sh.rotation.set(-s2 * amp * 0.5 - 0.12, 0, 0.20);
     r.armR.el.rotation.set(-0.36, 0, 0);
     armR_swing();
+    if (FW.aim && FW.weapon === 'bow') {
+      r.armR.sh.rotation.set(-1.52, 0.05, 0.10); r.armR.el.rotation.set(-0.16, 0, 0);
+      r.armL.sh.rotation.set(-1.55, -0.12, -0.34); r.armL.el.rotation.set(-0.30, 0, 0);
+      if (FW.bowG) {
+        if (FW.bowG.parent !== m.root) m.root.add(FW.bowG);
+        FW.bowG.position.set(0.36, 1.22, 0.50); FW.bowG.rotation.set(0, 0.20, -0.42); FW.bowG.scale.setScalar(1.4);
+      }
+    } else if (FW.bowG && FW.bowG.parent !== r.armR.hand) {
+      r.armR.hand.add(FW.bowG); FW.bowG.position.set(0, -0.16, 0.07); FW.bowG.rotation.set(0, 0, 0); FW.bowG.scale.setScalar(1.0);
+    }
   } else if (st === 'air') {
     m.root.rotation.set(clamp(-FW.vy * 0.012, -0.22, 0.3), P.yaw, 0);
     r.legL.hip.rotation.set(-0.32, 0, 0.08); r.legR.hip.rotation.set(-0.12, 0, -0.08);
@@ -778,6 +868,16 @@ function syncFootModel(dt, steer) {
     r.armL.sh.rotation.set(-0.55, 0, -0.62); r.armR.sh.rotation.set(-0.45, 0, 0.60);
     r.armL.el.rotation.set(-0.5, 0, 0); r.armR.el.rotation.set(-0.5, 0, 0);
     armR_swing();
+    if (FW.aim && FW.weapon === 'bow') {
+      r.armR.sh.rotation.set(-1.52, 0.05, 0.10); r.armR.el.rotation.set(-0.16, 0, 0);
+      r.armL.sh.rotation.set(-1.55, -0.12, -0.34); r.armL.el.rotation.set(-0.30, 0, 0);
+      if (FW.bowG) {
+        if (FW.bowG.parent !== m.root) m.root.add(FW.bowG);
+        FW.bowG.position.set(0.36, 1.22, 0.50); FW.bowG.rotation.set(0, 0.20, -0.42); FW.bowG.scale.setScalar(1.4);
+      }
+    } else if (FW.bowG && FW.bowG.parent !== r.armR.hand) {
+      r.armR.hand.add(FW.bowG); FW.bowG.position.set(0, -0.16, 0.07); FW.bowG.rotation.set(0, 0, 0); FW.bowG.scale.setScalar(1.0);
+    }
   } else if (st === 'climb') {
     m.root.rotation.set(0, P.yaw, 0);
     const cy = t * (FW.climbT > 0.01 ? 6.5 : 1.2), sA = Math.sin(cy), sB = Math.sin(cy + Math.PI);
