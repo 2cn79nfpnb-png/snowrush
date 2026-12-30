@@ -1427,6 +1427,7 @@ function initWorld(canvas) {
   renderer.shadowMap.autoUpdate = true;
   renderer.outputEncoding = THREE.LinearEncoding;
   renderer.toneMapping = THREE.NoToneMapping;
+  if (window.armTuneOnRenderer) armTuneOnRenderer(renderer);
   W.renderer = renderer;
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xccd9ee, 0.00019);

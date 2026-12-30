@@ -12,7 +12,7 @@ const POST = {
   msaa: 0, useFxaa: true,   // v3.1：不再用 4× MSAA（手机 GPU 4× 带宽太贵）→ 普通 RT + FXAA；顺带拿到深度贴图给帧生成用
   exposure: 1.0, bloomStr: 0.30, vig: 0.42, grain: 0.028, sat: 1.06, contrast: 1.04,
   grad: { r: 1.0, g: 1.0, b: 1.0 },
-  budget: 1,
+  budget: 1, bloomIters: 2,
 };
 
 /* 场景 RT 工厂：WebGL2 下挂一张深度贴图（帧生成的深度重投影要用） */
@@ -197,6 +197,7 @@ function initPost() {
     depthTest: false, depthWrite: false,
   });
   POST.ok = true;
+  if (window.armTunePostParams) armTunePostParams();
 }
 
 function resizePost(sw, sh) {
@@ -218,6 +219,7 @@ function setPostExposure(e, bloom) {
 
 /* target：null/缺省 = 直接画到屏幕；传 RT = 把最终画面写进该 RT（帧生成时由 FG 再呈屏） */
 function renderPost(scene, camera, time, dt, target) {
+  if (window.armShadowTick) armShadowTick();
   const r = W.renderer;
   const outT = target || null;
   // v3.2.2 墨水屏：走专用黑白合成（不走泛光/暗角/颗粒），软肩曲线 + 抖动分阶，画面看得清
@@ -243,10 +245,11 @@ function renderPost(scene, camera, time, dt, target) {
   POST.mBright.uniforms.uTexel.value.set(1 / POST.w, 1 / POST.h);
   r.setRenderTarget(POST.bloomA);
   r.render(POST.quadScene, POST.quadCam);
-  // 3) 两轮高斯模糊
+  // 3) 高斯模糊（手机省/中档只跑 1 轮）
   POST.quad.material = POST.mBlur;
   const dir = POST.mBlur.uniforms.uDir.value;
-  for (let i = 0; i < 2; i++) {
+  const iters = (POST.bloomIters | 0) > 0 ? (POST.bloomIters | 0) : 2;
+  for (let i = 0; i < iters; i++) {
     const k = 1 + i * 0.9;
     POST.mBlur.uniforms.tSrc.value = POST.bloomA.texture;
     dir.set(k / POST.bw, 0);

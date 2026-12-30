@@ -856,7 +856,9 @@ function initGrassCarpet() {
   GRASS_CARPET.mat = mat; GRASS_CARPET.geo = geo;
   const root = new THREE.Group(); root.visible = false; W.scene.add(root);
   GRASS_CARPET.root = root;
-  const G2 = GRASS_CARPET.grid, NC = 2 * G2 + 1, perChunk = 250;
+  const armS = (window.ARM_TUNE && ARM_TUNE.enabled) ? ARM_TUNE.settings : null;
+  if (armS) GRASS_CARPET.grid = armS.grassGrid;
+  const G2 = GRASS_CARPET.grid, NC = 2 * G2 + 1, perChunk = armS ? armS.grassPer : 250;
   for (let i = 0; i < NC * NC; i++) {
     const im = new THREE.InstancedMesh(geo, mat, perChunk);
     im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false;

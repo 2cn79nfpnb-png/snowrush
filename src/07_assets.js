@@ -15,7 +15,8 @@ function _assetImg(src) {
 function _assetTex(im) {
   const t = new THREE.Texture(im);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = (W.renderer && W.renderer.capabilities && W.renderer.capabilities.getMaxAnisotropy) ? Math.min(8, W.renderer.capabilities.getMaxAnisotropy()) : 4;
+  const capA = window.armAnisoCap ? armAnisoCap(8) : 8;
+  t.anisotropy = (W.renderer && W.renderer.capabilities && W.renderer.capabilities.getMaxAnisotropy) ? Math.min(capA, W.renderer.capabilities.getMaxAnisotropy()) : Math.min(4, capA);
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;

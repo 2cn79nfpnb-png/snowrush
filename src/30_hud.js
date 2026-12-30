@@ -154,6 +154,13 @@ const HUD = {
     addGroup('帧率显示', [['开', true], ['关', false]], () => G.showFPS, v => { G.showFPS = v; $id('fpsPanel').style.display = v ? '' : 'none'; });
     addGroup('性能守护', [['开', true], ['关', false]], () => (window.PERF ? PERF.guard : true), v => { if (window.PERF) { PERF.guard = v; try { localStorage.setItem('snowrush_guard_v1', v ? '1' : '0'); } catch (e) { } if (window.perfGuardSet) perfGuardSet(0); } });
     addGroup('声音', [['开', true], ['关', false]], () => G.soundOn, v => { G.soundOn = v; });
+    if (window.ARM_TUNE && ARM_TUNE.enabled && ARM_TUNE.settings) {
+      const note = document.createElement('div');
+      note.id = 'armNote';
+      note.style.cssText = 'width:100%;text-align:center;font-size:11px;color:#7fe3a8;font-weight:700;letter-spacing:.04em;margin-top:2px';
+      note.textContent = '📱 ARM 芯片优化：' + ARM_TUNE.summary;
+      row.appendChild(note);
+    }
   },
 
   /* ---------- 暂停菜单 ---------- */

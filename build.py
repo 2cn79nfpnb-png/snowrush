@@ -21,7 +21,7 @@ open(os.path.join(src, '06_embed.js'), 'w', encoding='utf-8').write(embed)
 print('embedded textures:', len(items), 'raw', round(tot / 1048576, 2), 'MB')
 
 parts = []
-for f in ['00_boot.js', '05_post.js', '05f_framegen.js', '08_tex.js', '10_world.js', '20_rider.js', '25_physics.js', '35_sports.js', '05h_freefly.js', '05l_biomes.js', '05i_onfoot.js', '05m_hunt.js', '05n_survival.js', '05o_fishing.js', '05p_goals.js', '05j_skydive.js', '05k_mp.js', '30_hud.js', '40_main.js']:
+for f in ['00_boot.js', '05_post.js', '05f_framegen.js', '08_tex.js', '10_world.js', '20_rider.js', '25_physics.js', '35_sports.js', '05h_freefly.js', '05l_biomes.js', '05i_onfoot.js', '05m_hunt.js', '05n_survival.js', '05o_fishing.js', '05p_goals.js', '05q_armtune.js', '05j_skydive.js', '05k_mp.js', '30_hud.js', '40_main.js']:
     p = os.path.join(src, f)
     if f == '25_physics.js' and not os.path.exists(p):
         continue

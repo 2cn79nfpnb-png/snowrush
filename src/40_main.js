@@ -27,7 +27,13 @@ function qualityProfile() {
   if (G.quality === 'low') return { pr: clamp(1280 / cw, 0.5, 2.2), shadow: 1024, post: false, name: '流畅' };
   if (G.quality === 'lite') return { pr: clamp(768 / cw, 0.28, 1.6), shadow: 0, post: false, name: '低配极简' };
   if (G.quality === 'ink') return { pr: clamp(1152 / cw, 0.34, 1.8), shadow: 0, post: false, name: '墨水屏·黑白' };
-  // auto：按设备像素比起步；手机 / 平板起步更克制（像素比上限 2.0、宽度上限 1920、阴影 1024），动态分辨率接管
+  // v3.6：识别到 ARM 芯片 / 手机 GPU 时，用 ARM 档位（高 / 中 / 省）——像素比、宽度上限、阴影、草丛、后处理各自收敛
+  if (window.ARM_TUNE && ARM_TUNE.enabled && ARM_TUNE.settings) {
+    const s = ARM_TUNE.settings;
+    const base = clamp(dpr, 1, s.prCap);
+    return { pr: Math.min(base, s.widthCap / cw), shadow: s.shadow, post: true, name: '自动·ARM' + s.label };
+  }
+  // 没识别到 GPU（如隐私浏览器）/ 软件渲染：沿用 v3.5 的手机保守档（像素比上限 2.0、宽度上限 1920、阴影 1024），动态分辨率接管
   const mob = (navigator.maxTouchPoints > 0) || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
   const base = clamp(dpr, 1, mob ? 2.0 : 2.6);
   return { pr: Math.min(base, (mob ? 1920 : 2200) / cw), shadow: mob ? 1024 : 2048, post: true, name: '自动' };
@@ -97,18 +103,22 @@ function applyQualityAssets() {
 }
 function perfApply() {
   const lv = PERF.level;
-  const grass = lv <= 0 ? 1 : lv === 1 ? 0.5 : lv === 2 ? 0.5 : 0;
+  const armS = (window.ARM_TUNE && ARM_TUNE.enabled) ? ARM_TUNE.settings : null;
+  const base = armS ? armS.grassBase : 1;
+  const grass = base * (lv <= 0 ? 1 : lv === 3 ? 0 : 0.5);
   if (window.setGrassCarpetPerfScale) setGrassCarpetPerfScale(grass);
   else if (typeof GRASS_CARPET !== 'undefined' && GRASS_CARPET.chunks) for (const im of GRASS_CARPET.chunks) im.count = Math.max(0, Math.floor(im.userData.per * grass));
-  PERF.shadowCap = lv <= 0 ? -1 : lv === 1 ? -1 : lv === 2 ? 1024 : 0;
+  // 第 2 级：阴影贴图减半——桌面/大阴影从 2048 降到 1024；ARM 档位基础已是 1024，降到 512；第 3 级直接关阴影
+  PERF.shadowCap = lv <= 0 ? -1 : lv === 1 ? -1 : lv === 2 ? (armS ? Math.max(512, Math.min(1024, Math.floor(armS.shadow / 2))) : 1024) : 0;
   applyShadowQuality();
+  if (window.armShadowReset) armShadowReset();
 }
 window.perfGuardSet = function (lv) {
   const prev = PERF.level;
   PERF.level = clamp(lv, 0, 3); PERF.slowT = 0; PERF.fastT = 0;
   perfApply();
   if (G.started && window.HUD && HUD.toast) {
-    if (PERF.level > prev && PERF.level > 0) HUD.toast(`⚙ 性能守护 ${PERF.level}/3：` + (PERF.level === 1 ? '草丛减半稳帧' : PERF.level === 2 ? '阴影降到 1024' : '关闭草丛与阴影保流畅'), '#9be6ff');
+    if (PERF.level > prev && PERF.level > 0) HUD.toast(`⚙ 性能守护 ${PERF.level}/3：` + (PERF.level === 1 ? '草丛减半稳帧' : PERF.level === 2 ? ('阴影降到 ' + (PERF.shadowCap > 0 ? PERF.shadowCap : 1024)) : '关闭草丛与阴影保流畅'), '#9be6ff');
     else if (PERF.level < prev && PERF.level === 0) HUD.toast('⚙ 性能守护：帧率够了，画面恢复', '#7dffb0');
   }
   return PERF.level;
@@ -117,6 +127,8 @@ function onQualityChanged() {
   RES.dyn = 1; gFPS.fastCnt = 0; gFPS.slowCnt = 0;
   PERF.level = 0; PERF.slowT = 0; PERF.fastT = 0; PERF.shadowCap = -1;   // 手动换画质：性能守护重新开始
   if (window.setGrassCarpetPerfScale) setGrassCarpetPerfScale(1);
+  perfApply();   // 草丛基础密度（ARM 档位）+ 阴影上限统一在这里落
+  if (window.armTunePostParams) armTunePostParams();
   // 墨水屏档默认限 60 帧（适配 60Hz 高刷墨水屏，又不会空耗电）；离开时还原
   if (G.quality === 'ink' && !G.maxFPS) { G.maxFPS = 60; G._inkCap = true; }
   else if (G._inkCap && G.quality !== 'ink') { G.maxFPS = 0; G._inkCap = false; }
@@ -341,7 +353,7 @@ function measureFPS(now, dtPres, isReal, dtReal) {
   }
   if (G.showFPS && now - gFPS.lastHud > 220) {
     gFPS.lastHud = now;
-    let extra = (G.quality === 'auto' ? '自动' : QUAL_NAMES[G.quality]) + (RES.dyn < 0.985 ? ` · 动态${Math.round(RES.dyn * 100)}%` : '');
+    let extra = (G.quality === 'auto' ? ((window.ARM_TUNE && ARM_TUNE.enabled) ? '自动·ARM' + ARM_TUNE.settings.label : '自动') : QUAL_NAMES[G.quality]) + (RES.dyn < 0.985 ? ` · 动态${Math.round(RES.dyn * 100)}%` : '');
     if (G.fg.on && FG.hasPrev) extra = `🎞 帧生成${G.fg.mul}× 实${Math.round(gFPS.realFps)}+成${Math.round(gFPS.genFps)} · ` + extra;
     HUD.updateFPS(gFPS.ema || 60, gFPS.ms, gFPS.bufW, gFPS.bufH, gFPS.hz, RES.pr, extra);
   }
@@ -503,6 +515,7 @@ const _raf = () => new Promise(r => requestAnimationFrame(() => r()));
 const _wait = ms => new Promise(r => setTimeout(r, ms));
 async function boot() {
   if (_booted) return; _booted = true;
+  try { if (window.armTuneBoot) armTuneBoot(); } catch (e) { }
   const setL = (p, t) => { $id('loaderFill').style.width = p + '%'; if (t !== undefined) $id('loaderTxt').textContent = t; };
   // 画质：记住用户手动选择；没选过时，低性能设备（内存<=3GB 或 核心<=4）自动进低配档
   try {
@@ -513,7 +526,8 @@ async function boot() {
       if (/e-?ink|onyx|boox|hanvon|inkos/i.test(ua)) G.quality = 'ink';
       else {
         const dm = navigator.deviceMemory || 0, hc = navigator.hardwareConcurrency || 8;
-        const weak = (dm > 0 && dm <= 3) || hc <= 4;
+        const at = window.ARM_TUNE;
+        const weak = (dm > 0 && dm <= 3) || hc <= 4 || (at && at.mobile && (at.lowRam || (at.cores > 0 && at.cores <= 4) || (at.ramGB > 0 && at.ramGB <= 3)));
         if (weak) G.quality = 'lite';
       }
     }
