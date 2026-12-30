@@ -806,7 +806,7 @@ window.updateBiomeThermals = function (dt) {
  *   · 以相机所在 20m 格为中心，铺 5×5 块（100m 见方），只在草原/森林地面视角出现
  *   · 低配（lite）/ 墨水屏（ink）档不铺；飞高/开伞（离地 > 26m）自动收起
  * ===================================================================== */
-const GRASS_CARPET = { ready: false, root: null, chunks: [], cell: 20, grid: 3, lastCx: 1e9, lastCz: 1e9, lastBiome: '', uTime: null };
+const GRASS_CARPET = { ready: false, root: null, chunks: [], cell: 20, grid: 3, lastCx: 1e9, lastCz: 1e9, lastBiome: '', uTime: null, perfScale: 1 };
 function _tuftGeo() {
   const blades = 6, verts = [], cols = [], idx = [];
   const rng = mulberry32(9917);
@@ -904,7 +904,8 @@ function _fillGrassChunk(im, biome, cx, cz) {
 window.updateBiomeGrassCarpet = function (camPos, time) {
   const b = biomeOf(G.map);
   const qok = G.quality !== 'lite' && G.quality !== 'ink';
-  if (b === 'snow' || !qok) { if (GRASS_CARPET.root && GRASS_CARPET.root.visible) GRASS_CARPET.root.visible = false; return; }
+  const ps = GRASS_CARPET.perfScale === undefined ? 1 : GRASS_CARPET.perfScale;
+  if (b === 'snow' || !qok || ps <= 0) { if (GRASS_CARPET.root && GRASS_CARPET.root.visible) GRASS_CARPET.root.visible = false; return; }
   if (!GRASS_CARPET.ready) initGrassCarpet();
   const cam = camPos || CAM.pos;
   const gy = terrainFnOf(b)(cam.x, cam.z);
@@ -912,13 +913,19 @@ window.updateBiomeGrassCarpet = function (camPos, time) {
   GRASS_CARPET.root.visible = true;
   const cell = GRASS_CARPET.cell, G2 = GRASS_CARPET.grid, NC = 2 * G2 + 1;
   const ccx = Math.floor(cam.x / cell), ccz = Math.floor(cam.z / cell);
-  if (ccx === GRASS_CARPET.lastCx && ccz === GRASS_CARPET.lastCz && GRASS_CARPET.lastBiome === b) return;
-  GRASS_CARPET.lastCx = ccx; GRASS_CARPET.lastCz = ccz; GRASS_CARPET.lastBiome = b;
+  if (ccx === GRASS_CARPET.lastCx && ccz === GRASS_CARPET.lastCz && GRASS_CARPET.lastBiome === b && GRASS_CARPET._appliedScale === ps) return;
+  GRASS_CARPET.lastCx = ccx; GRASS_CARPET.lastCz = ccz; GRASS_CARPET.lastBiome = b; GRASS_CARPET._appliedScale = ps;
   for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) {
     const im = GRASS_CARPET.chunks[j * NC + i];
     const cx = ccx + i - G2, cz = ccz + j - G2;
     const key = b + ':' + cx + ':' + cz;
     if (im.userData.cellKey !== key) _fillGrassChunk(im, b, cx, cz);
+    im.count = Math.max(0, Math.floor(im.userData.per * ps));
   }
+};
+window.setGrassCarpetPerfScale = function (sc) {
+  GRASS_CARPET.perfScale = sc;
+  GRASS_CARPET._appliedScale = -1;
+  for (const im of GRASS_CARPET.chunks) im.count = Math.max(0, Math.floor(im.userData.per * sc));
 };
 window.initGrassCarpet = initGrassCarpet;

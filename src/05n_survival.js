@@ -10,22 +10,25 @@
 
 const SURV = {
   on: false, mapId: '', hp: 20, maxHp: 20, hunger: 100, stamina: 100,
-  inv: { wood: 0, stick: 0, fiber: 0, berry: 0, apple: 0, raw: 0, cooked: 0, arrows: 0 },
-  hasBow: false, fires: [], fireRoot: null, hurtCd: 0, starveT: 0, exhaust: false, sprintT: 0,
-  _hudKey: '', _hpKey: '', _eatCd: 0, stats: { crafted: 0, eaten: 0, fired: 0, hits: 0, deaths: 0 },
+  inv: { wood: 0, stick: 0, fiber: 0, berry: 0, apple: 0, raw: 0, cooked: 0, arrows: 0, fish: 0, fishCooked: 0 },
+  hasBow: false, hasRod: false, camp: null, fires: [], fireRoot: null, hurtCd: 0, starveT: 0, exhaust: false, sprintT: 0,
+  _hudKey: '', _hpKey: '', _eatCd: 0, stats: { crafted: 0, eaten: 0, fired: 0, hits: 0, deaths: 0, fish: 0, goals: 0 },
   enemyCd: 0,
 };
 const SURV_RECIPES = [
   { id: 'stick', name: '木棍 ×2', ic: '🪵', need: { wood: 1 }, desc: '1 木材 → 2 木棍（弓 / 箭 / 火堆都要用到）' },
   { id: 'arrow', name: '箭矢 ×4', ic: '🏹', need: { stick: 1, fiber: 1 }, desc: '1 木棍 + 1 纤维 → 4 支箭（挥砍割草可得纤维）' },
   { id: 'bow', name: '木弓', ic: '🎯', need: { stick: 3, fiber: 2 }, desc: '3 木棍 + 2 纤维 → 木弓（装备后 C/⚔ 举弓，再按射箭）' },
-  { id: 'fire', name: '火堆', ic: '🔥', need: { stick: 2, wood: 1 }, desc: '2 木棍 + 1 木材 → 在面前生一堆火（F 烤肉 · 火边慢慢回血）' },
+  { id: 'fire', name: '火堆', ic: '🔥', need: { stick: 2, wood: 1 }, desc: '2 木棍 + 1 木材 → 在面前生一堆火（营地重生点 · F 烤肉/睡觉 · 火边慢慢回血）' },
+  { id: 'rod', name: '鱼竿', ic: '🎣', need: { stick: 2, fiber: 2 }, desc: '2 木棍 + 2 纤维 → 鱼竿（装备后站湖边按 C/⚔ 抛竿，咬钩再按一次收竿）' },
 ];
 const SURV_FOOD = {
   cooked: { name: '熟肉', ic: '🍖', hun: 45, hp: 6, txt: '+45 饱食 +6 生命' },
   apple: { name: '苹果', ic: '🍎', hun: 14, hp: 2, txt: '+14 饱食 +2 生命' },
   berry: { name: '浆果', ic: '🫐', hun: 6, hp: 0, txt: '+6 饱食' },
   raw: { name: '生肉', ic: '🥩', hun: 10, hp: -2, txt: '+10 饱食，但吃生肉会闹肚子 -2 生命' },
+  fishCooked: { name: '烤鱼', ic: '🐟', hun: 32, hp: 4, txt: '+32 饱食 +4 生命' },
+  fish: { name: '生鱼', ic: '🐠', hun: 8, hp: -1, txt: '+8 饱食，生吃有点腥 -1 生命' },
 };
 const SURV_MEAT = { deer: 2, boar: 3, rabbit: 1 };
 
@@ -35,12 +38,14 @@ function survNeedTxt(need) { return Object.keys(need).map(k => ({ wood: '木材'
 function survCraft(id) {
   const r = SURV_RECIPES.find(x => x.id === id); if (!r) return;
   if (r.id === 'bow' && SURV.hasBow) { HUD.toast('🏹 已经有一把木弓了', '#9be6ff'); return; }
+  if (r.id === 'rod' && SURV.hasRod) { HUD.toast('🎣 已经有一根鱼竿了', '#9be6ff'); return; }
   if (!survHas(r.need)) { HUD.toast(`材料不够：需要 ${survNeedTxt(r.need)}`, '#ff8a5c'); return; }
   for (const k in r.need) SURV.inv[k] -= r.need[k];
   if (id === 'stick') { SURV.inv.stick += 2; HUD.toast('🪵 削出木棍 ×2', '#ffd23f'); }
-  else if (id === 'arrow') { SURV.inv.arrows += 4; HUD.toast('🏹 做好箭矢 ×4', '#ffd23f'); }
-  else if (id === 'bow') { SURV.hasBow = true; HUD.toast('🎯 木弓做好了！背包里点「装备」，然后 C/⚔ 举弓瞄准', '#ffd23f'); }
-  else if (id === 'fire') { survPlaceFire(); HUD.toast('🔥 火堆生起来了！靠近按 F 烤熟肉，火边还能缓慢回血', '#ffd23f'); }
+  else if (id === 'arrow') { SURV.inv.arrows += 4; HUD.toast('🏹 做好箭矢 ×4', '#ffd23f'); if (window.survGoal) survGoal('craftArrow'); }
+  else if (id === 'bow') { SURV.hasBow = true; HUD.toast('🎯 木弓做好了！背包里点「装备」，然后 C/⚔ 举弓瞄准', '#ffd23f'); if (window.survGoal) survGoal('craftBow'); }
+  else if (id === 'fire') { survPlaceFire(); HUD.toast('🔥 火堆生起来了！（这就是你的营地：重生点已记录 · F 烤肉 · 黄昏/夜晚 F 睡觉 · 火边回血）', '#ffd23f'); if (window.survGoal) survGoal('fire'); }
+  else if (id === 'rod') { SURV.hasRod = true; HUD.toast('🎣 鱼竿做好了！背包里点「装备」，去湖边按 C/⚔ 抛竿钓鱼', '#ffd23f'); if (window.survGoal) survGoal('fishRod'); }
   SURV.stats.crafted++; if (window.sfxDing) sfxDing(720, 0.3);
 }
 function survEat(type) {
@@ -51,14 +56,14 @@ function survEat(type) {
   if (f.hp > 0) SURV.hp = Math.min(SURV.maxHp, SURV.hp + f.hp);
   else if (f.hp < 0) SURV.hp = Math.max(1, SURV.hp + f.hp);
   SURV.stats.eaten++;
-  HUD.toast(`${f.ic} 吃了${f.name}：${f.txt}`, type === 'raw' ? '#ff8a5c' : '#7dffb0');
+  HUD.toast(`${f.ic} 吃了${f.name}：${f.txt}`, (type === 'raw' || type === 'fish') ? '#ff8a5c' : '#7dffb0');
   if (window.sfxDing) sfxDing(620, 0.25);
 }
 function survQuickEat() {
   if (!SURV.on) return;
   if (SURV._eatCd > 0) return;
   SURV._eatCd = 0.6;
-  const order = ['cooked', 'apple', 'berry', 'raw'];
+  const order = ['cooked', 'fishCooked', 'apple', 'berry', 'raw', 'fish'];
   for (const t of order) if ((SURV.inv[t] || 0) > 0) { survEat(t); return; }
   HUD.toast('🎒 没有能吃的东西：挥砍割草采浆果，或打猎烤肉', '#9be6ff');
 }
@@ -69,18 +74,20 @@ function survEquipWeapon(w) {
 }
 function renderSurvBag(mkRow) {
   const I = SURV.inv;
-  mkRow('🎒', '生存物资', `🪵木材 ${I.wood} · 木棍 ${I.stick} · 🌿纤维 ${I.fiber} · 🏹箭矢 ${I.arrows} · 🍎苹果 ${I.apple} · 🫐浆果 ${I.berry} · 🥩生肉 ${I.raw} · 🍖熟肉 ${I.cooked}`, []);
+  mkRow('🎒', '生存物资', `🪵木材 ${I.wood} · 木棍 ${I.stick} · 🌿纤维 ${I.fiber} · 🏹箭矢 ${I.arrows} · 🍎苹果 ${I.apple} · 🫐浆果 ${I.berry} · 🥩生肉 ${I.raw} · 🍖熟肉 ${I.cooked} · 🐠生鱼 ${I.fish || 0} · 🐟烤鱼 ${I.fishCooked || 0}`, []);
   // 合成
   for (const r of SURV_RECIPES) {
-    const ok = survHas(r.need) && !(r.id === 'bow' && SURV.hasBow);
-    mkRow(r.ic, `合成：${r.name}`, `${r.desc} · 需要 ${survNeedTxt(r.need)}${ok ? '' : '（材料不足）'}`, ok ? [['合成', () => survCraft(r.id)]] : []);
+    const owned = (r.id === 'bow' && SURV.hasBow) || (r.id === 'rod' && SURV.hasRod);
+    const ok = survHas(r.need) && !owned;
+    mkRow(r.ic, `合成：${r.name}`, `${r.desc} · 需要 ${survNeedTxt(r.need)}${owned ? '（已拥有）' : ok ? '' : '（材料不足）'}`, ok ? [['合成', () => survCraft(r.id)]] : []);
   }
   // 吃
-  for (const k of ['cooked', 'apple', 'berry', 'raw']) {
+  for (const k of ['cooked', 'fishCooked', 'apple', 'berry', 'raw', 'fish']) {
     const f = SURV_FOOD[k]; const n = I[k] || 0; if (n <= 0) continue;
     mkRow(f.ic, `${f.name} ×${n}`, `吃：${f.txt}（也可以按 E 快速吃最好的）`, [['吃', () => survEat(k)]]);
   }
-  mkRow('❤', '状态', `生命 ${SURV.hp}/${SURV.maxHp}（${Math.ceil(SURV.hp / 2)} 颗心）· 饱食 ${Math.round(SURV.hunger)}% · 体力 ${Math.round(SURV.stamina)}% · 本局：合成 ${SURV.stats.crafted} 次 · 射箭 ${SURV.stats.fired} 支（命中 ${SURV.stats.hits}）· 倒下 ${SURV.stats.deaths} 次`, []);
+  mkRow('❤', '状态', `生命 ${SURV.hp}/${SURV.maxHp}（${Math.ceil(SURV.hp / 2)} 颗心）· 饱食 ${Math.round(SURV.hunger)}% · 体力 ${Math.round(SURV.stamina)}% · 本局：合成 ${SURV.stats.crafted} 次 · 射箭 ${SURV.stats.fired} 支（命中 ${SURV.stats.hits}）· 钓鱼 ${SURV.stats.fish || 0} 条 · 倒下 ${SURV.stats.deaths} 次${SURV.camp ? ` · 营地 (${Math.round(SURV.camp.x)}, ${Math.round(SURV.camp.z)})` : ''}`, []);
+  if (window.renderSurvGoals) renderSurvGoals(mkRow);
 }
 
 /* ---------------- 掉血 / 死亡 ---------------- */
@@ -100,8 +107,10 @@ function survDie() {
   for (const k of ['wood', 'stick', 'fiber', 'berry', 'apple', 'raw']) SURV.inv[k] = Math.floor((SURV.inv[k] || 0) / 2);
   SURV.hp = SURV.maxHp; SURV.hunger = Math.max(55, SURV.hunger); SURV.stamina = 100; SURV.exhaust = false;
   FW.aim = false; FW.mount = null;
-  footPlaceAt();
-  HUD.toast(`💀 你倒下了…在营地醒来（掉落了一半食材）· 已倒下 ${SURV.stats.deaths} 次`, '#ff8a5c');
+  if (window.fishCancel) fishCancel('');
+  if (SURV.camp && SURV.camp.map === G.map) footPlaceAt(SURV.camp.x + 1.0, SURV.camp.z + 1.0, 0);
+  else footPlaceAt();
+  HUD.toast(`💀 你倒下了…${SURV.camp && SURV.camp.map === G.map ? '在营火旁' : '在营地'}醒来（掉落了一半食材）· 已倒下 ${SURV.stats.deaths} 次`, '#ff8a5c');
   if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
 }
 function survCanSprint() { return SURV.on ? (!SURV.exhaust && SURV.hunger > 0) : true; }
@@ -111,6 +120,7 @@ function survOnTreeHit(t, dmg) {
   if (!SURV.on) return '';
   if (t.hp <= 0) {
     SURV.inv.wood += 3; SURV.inv.stick += 2;
+    if (window.survGoal) survGoal('firstTree');
     let s = ' · +3 木材 +2 木棍';
     if (Math.random() < 0.35) { SURV.inv.apple += 1; s += ' +1 苹果'; }
     return s;
@@ -126,6 +136,7 @@ function survSwingGather() {
   if (wd && h < wd.wy + 0.3) return;   // 水里割不到草
   if (Math.random() < 0.72) {
     SURV.inv.fiber += 1;
+    if (window.survGoal) survGoal('fiber');
     if (Math.random() < 0.16) { SURV.inv.berry += 1; HUD.toast('🌿 割草 +1 纤维 · 🫐 还摘到 1 颗浆果', '#7dffb0'); }
   } else if (Math.random() < 0.25) SURV.inv.berry += 1;
 }
@@ -133,6 +144,7 @@ function survOnKill(a) {
   if (!SURV.on) return '';
   const n = SURV_MEAT[a.key] || 1;
   SURV.inv.raw += n;
+  if (window.survGoal) survGoal('firstKill');
   return ` · 🥩 生肉 +${n}`;
 }
 
@@ -170,6 +182,11 @@ function survPlaceFire() {
   g.position.set(x, y, z);
   survFireRoot().add(g);
   SURV.fires.push({ x, y, z, mesh: g, flame, flame2, t: Math.random() * 9 });
+  SURV.camp = { x, z, map: G.map };
+}
+function survSetCamp(f) {
+  if (!f) return;
+  SURV.camp = { x: f.x, z: f.z, map: G.map };
 }
 function survNearFire(maxD) {
   let best = null, bd = maxD || 3.2;
@@ -254,6 +271,7 @@ function updateArrows(dt) {
           const dx = r.pos.x - a.x, dz = r.pos.z - a.z, hd = Math.hypot(dx, dz);
           if (hd < 0.62 + a.sp.big * 0.8 && r.pos.y > a.y - 0.05 && r.pos.y < a.y + a.sp.mid * 1.75 + 0.45) {
             SURV.stats.hits++;
+            if (window.survGoal) survGoal('bowHit');
             huntHit(a, 2, false, 'bow');
             done = true; break;
           }
@@ -379,3 +397,4 @@ window.survEquipWeapon = survEquipWeapon;
 window.survClearFires = survClearFires;
 window.renderSurvBag = renderSurvBag;
 window.bowFire = bowFire;
+window.survSetCamp = survSetCamp;

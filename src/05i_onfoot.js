@@ -83,14 +83,29 @@ function attachFootWeapons() {
     r.armR.hand.add(bg);
     FW.bowG = bg;
   }
+  // v3.5 鱼竿模型（细竹竿，握把在原点，竿身沿 +Z 伸出 1.8m）
+  if (!FW.rodG) {
+    const rg = new THREE.Group();
+    const matRod = new THREE.MeshStandardMaterial({ color: 0xc9a15a, roughness: 0.7 });
+    const matTip = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.8 });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.030, 1.8, 5), matRod);
+    pole.rotation.x = Math.PI / 2; pole.position.z = 0.9; rg.add(pole);
+    const gripR = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.22, 6), matTip);
+    gripR.rotation.x = Math.PI / 2; gripR.position.z = 0.02; rg.add(gripR);
+    rg.position.set(0, -0.2, 0.05); rg.visible = false;
+    rg.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    r.armR.hand.add(rg);
+    FW.rodG = rg;
+  }
   footRefreshWeaponScale();
 }
 function footRefreshWeaponScale() {
   if (!FW.swordG) return;
-  const sw = FW.weapon === 'sword', bow = FW.weapon === 'bow';
+  const sw = FW.weapon === 'sword', bow = FW.weapon === 'bow', rod = FW.weapon === 'rod';
   FW.swordG.scale.set(sw ? 1.25 : 1, sw ? 1.5 : 1, sw ? 1.3 : 1);
-  FW.swordG.visible = !bow;
+  FW.swordG.visible = !bow && !rod;
   if (FW.bowG) FW.bowG.visible = bow;
+  if (FW.rodG) FW.rodG.visible = rod;
   if (!bow) FW.aim = false;
   if (window.HUD && HUD.syncSportUI) { try { HUD.syncSportUI(); } catch (e) { } }
 }
@@ -155,14 +170,30 @@ function footInteract() {
   if (FW.state !== 'ground') return;
   const it = nearestFootItem(3.6);
   if (it) { useFootItem(it); return; }
-  // v3.4 火堆烹饪
+  // v3.4 火堆烹饪 + v3.5 营地（重生点 / 睡到清晨）
   const fire = window.survNearFire ? survNearFire(3.4) : null;
   if (fire && window.SURV) {
-    if (SURV.inv.raw > 0) {
-      const n = SURV.inv.raw; SURV.inv.raw = 0; SURV.inv.cooked += n;
-      HUD.toast(`🔥 烤好了 ${n} 块熟肉！熟肉 +45 饱食 +6 生命（按 E 快速吃）`, '#ffd23f');
+    if (window.survSetCamp) survSetCamp(fire);
+    const n = SURV.inv.raw || 0, f = SURV.inv.fish || 0;
+    if (n > 0 || f > 0) {
+      SURV.inv.raw = 0; SURV.inv.fish = 0; SURV.inv.cooked += n; SURV.inv.fishCooked = (SURV.inv.fishCooked || 0) + f;
+      const s = (n ? `${n} 块熟肉` : '') + (n && f ? ' + ' : '') + (f ? `${f} 条烤鱼` : '');
+      HUD.toast(`🔥 烤好了 ${s}！（按 E 快速吃）· 营地重生点已记录`, '#ffd23f');
       if (window.sfxDing) sfxDing(760, 0.3);
-    } else HUD.toast('🔥 火堆 · 打猎获得生肉后可以来这里烤成熟肉；站在火边还能缓慢回血', '#9be6ff');
+      if (window.survGoal) survGoal('cook');
+    } else if (G.timeOfDay === 2 || G.timeOfDay === 3) {
+      if (window.applyTimeOfDay) applyTimeOfDay(0);
+      SURV.stamina = 100; SURV.exhaust = false;
+      SURV.hp = Math.min(SURV.maxHp, SURV.hp + 4);
+      SURV.hunger = Math.min(100, SURV.hunger + 15);
+      HUD.toast('🌅 在营火旁美美睡到清晨：体力回满、生命 +2 心、饱食 +15 · 营地点已记录', '#7dffb0');
+      if (window.sfxDing) sfxDing(520, 0.5);
+      HUD.onRideChanged();
+      if (window.survGoal) survGoal('sleep');
+    } else {
+      HUD.toast('🔥 火堆就是你的营地（重生点已记录）· 打猎 / 钓鱼拿到生肉生鱼后来按 F 烤 · 黄昏或夜晚按 F 可以睡到清晨', '#9be6ff');
+    }
+    return;
   }
 }
 
@@ -232,6 +263,13 @@ function footDismount(keepToast) {
 function footAttack() {
   if (FW.swingCd > 0) return;
   if (FW.state !== 'ground' && FW.state !== 'air') return;
+  // v3.5 鱼竿：挥砍键 = 抛竿 / 收竿
+  if (FW.weapon === 'rod' && window.SURV) {
+    if (!SURV.hasRod) { HUD.toast('🎣 还没有鱼竿：背包「合成」里用 2 木棍 + 2 纤维 做一根', '#ffd23f'); FW.swingCd = 0.5; return; }
+    if (window.fishAction) fishAction();
+    FW.swingCd = 0.3;
+    return;
+  }
   // v3.4 弓箭：装备木弓时，挥砍键 = 举弓瞄准 / 再按射箭
   if (FW.weapon === 'bow' && window.SURV) {
     if (!SURV.hasBow) { HUD.toast('🏹 还没有弓：背包「合成」里用 3 木棍 + 2 纤维 做一把', '#ffd23f'); FW.swingCd = 0.6; return; }
@@ -336,6 +374,8 @@ function refreshBag() {
   if (window.SURV) {
     if (SURV.hasBow) mkRow('🎯', '木弓', FW.weapon === 'bow' ? `装备中 · 按 C/⚔ 举弓瞄准，再按射箭 · 箭 ${SURV.inv.arrows} 支` : `已收好 · 箭 ${SURV.inv.arrows} 支 · 装备后 C/⚔ 举弓瞄准`, FW.weapon === 'bow' ? [] : [['装备', () => survEquipWeapon('bow')]]);
     else mkRow('🎯', '木弓', '未合成 · 下方「合成」里用 3 木棍 + 2 纤维 做一把（砍树→木材→木棍，挥砍割草→纤维）', []);
+    if (SURV.hasRod) mkRow('🎣', '鱼竿', FW.weapon === 'rod' ? `装备中 · 站湖边按 C/⚔ 抛竿，咬钩时再按一次收竿 · 已钓 ${SURV.stats.fish || 0} 条` : `已收好 · 已钓 ${SURV.stats.fish || 0} 条 · 装备后去湖边钓鱼`, FW.weapon === 'rod' ? [] : [['装备', () => survEquipWeapon('rod')]]);
+    else mkRow('🎣', '鱼竿', '未合成 · 下方「合成」里用 2 木棍 + 2 纤维 做一根（去草原 / 森林的湖边抛竿钓鱼）', []);
     if (window.renderSurvBag) renderSurvBag(mkRow);
   }
 }
@@ -356,6 +396,7 @@ function updateFoot(dt) {
   if (window.updateHunt) updateHunt(dt);
   if (window.updateSurvival) updateSurvival(dt);
   if (window.updateArrows) updateArrows(dt);
+  if (window.updateFishing) updateFishing(dt);
   const b = biomeOf(G.map), wd = waterDef(b);
   const steer = clamp((KEYS.left || TOUCH.left ? 1 : 0) - (KEYS.right || TOUCH.right ? 1 : 0) - (TOUCH.steerAnalog || 0), -1, 1);
   const fwdIn = !!(KEYS.tuck || TOUCH.tuck), backIn = !!(KEYS.brake || TOUCH.brake);
@@ -367,8 +408,8 @@ function updateFoot(dt) {
   FW.swingCd = Math.max(0, FW.swingCd - dt);
   FW.swing = Math.max(0, FW.swing - dt);
   if (atkIn && (FW.state === 'ground' || FW.state === 'air')) {
-    if (FW.weapon === 'bow') { if (atkEdge) footAttack(); }   // 弓：点按（举弓 → 射箭）
-    else footAttack();                                          // 近战：按住连砍
+    if (FW.weapon === 'bow' || FW.weapon === 'rod') { if (atkEdge) footAttack(); }   // 弓 / 鱼竿：点按
+    else footAttack();                                                              // 近战：按住连砍
   }
 
   switch (FW.state) {
@@ -755,14 +796,20 @@ function footPrompt() {
       prHtml = t ? `${it.ic} 点黄色按钮 <b>${act}</b>` : `${it.ic} 按 <b>F</b> ${act}`;
       inter = 'item'; interTxt = `${it.ic} ${act}`;
     } else if (st === 'ground') {
+      const fp = FW.weapon === 'rod' && window.fishPrompt ? fishPrompt() : '';
       const fire = window.survNearFire ? survNearFire(3.4) : null;
       const an = window.huntNearest ? huntNearest(12) : null;
       const tr = nearestBigTree(P.x, P.z, 7, biomeOf(G.map));
-      if (fire) {
-        const rawN = window.SURV ? SURV.inv.raw : 0;
-        prHtml = t ? (rawN > 0 ? `🔥 火堆 · 点黄色按钮把 ${rawN} 块生肉烤熟` : '🔥 火堆 · 打猎得生肉后来这里烤 · 火边缓慢回血')
-          : (rawN > 0 ? `🔥 火堆 · 按 <b>F</b> 把 ${rawN} 块生肉烤成熟肉` : '🔥 火堆 · 打猎得到生肉后按 <b>F</b> 烤熟 · 站在火边缓慢回血');
-        inter = 'fire'; interTxt = rawN > 0 ? '🔥 烤肉' : '🔥 火堆';
+      const night = G.timeOfDay === 2 || G.timeOfDay === 3;
+      if (fp) {
+        prHtml = fp;
+      } else if (fire) {
+        const rawN = window.SURV ? SURV.inv.raw : 0, fishN = window.SURV ? (SURV.inv.fish || 0) : 0;
+        const total = rawN + fishN, itemTxt = (rawN ? `${rawN} 块生肉` : '') + (rawN && fishN ? ' + ' : '') + (fishN ? `${fishN} 条生鱼` : '');
+        if (total > 0) prHtml = t ? `🔥 火堆 · 点黄色按钮把 ${itemTxt}烤熟` : `🔥 火堆 · 按 <b>F</b> 把 ${itemTxt}烤熟`;
+        else if (night) prHtml = t ? '🌙 火堆 · 天黑了，点黄色按钮睡到清晨（回体力 / 回血）' : '🌙 火堆 · 天黑了，按 <b>F</b> 睡到清晨（回体力 / 回血）';
+        else prHtml = t ? '🔥 火堆（= 营地重生点）· 打猎 / 钓鱼得食材后来这里烤 · 火边缓慢回血' : '🔥 火堆（= 营地重生点）· 打猎 / 钓鱼得食材后来按 <b>F</b> 烤 · 黄昏 / 夜晚按 <b>F</b> 睡到清晨';
+        inter = 'fire'; interTxt = total > 0 ? '🔥 烤肉' : night ? '🌙 睡觉' : '🔥 火堆';
       } else if (an) prHtml = an.state === 'flee' ? `${an.sp.icon} ${an.sp.name}受惊跑了！追上去，它跑累了会停下喘气` : (an.state === 'charge' ? `🐗 ${an.sp.name}冲过来了！侧身躲开再砍` : (an.key === 'boar' ? `🐗 发现${an.sp.name} · 别靠太近会冲撞，挥砍 3 下猎杀` : `${an.sp.icon} 发现${an.sp.name} · 站着别动它就不知道你 · 靠近后 ✊ 挥砍狩猎`));
       else if (tr) prHtml = t ? '🌳 走近大树并往上推 = 爬树 · ✊ 挥砍砍树' : '🌳 走向大树 = 爬树 · <b>C</b> 挥砍砍树';
       else prHtml = t ? '🏃 摇杆移动 · ⚡冲刺 · ⬆跳跃 · ✊挥砍 · 🎒背包' : '🏃 <b>WASD</b>移动 · <b>Shift</b>冲刺 · <b>空格</b>跳跃 · <b>C</b>挥砍 · <b>F</b>互动 · <b>B</b>背包';
@@ -856,8 +903,16 @@ function syncFootModel(dt, steer) {
         if (FW.bowG.parent !== m.root) m.root.add(FW.bowG);
         FW.bowG.position.set(0.36, 1.22, 0.50); FW.bowG.rotation.set(0, 0.20, -0.42); FW.bowG.scale.setScalar(1.4);
       }
-    } else if (FW.bowG && FW.bowG.parent !== r.armR.hand) {
-      r.armR.hand.add(FW.bowG); FW.bowG.position.set(0, -0.16, 0.07); FW.bowG.rotation.set(0, 0, 0); FW.bowG.scale.setScalar(1.0);
+      if (FW.rodG && FW.rodG.parent !== r.armR.hand) r.armR.hand.add(FW.rodG);
+    } else if (FW.weapon === 'rod' && FW.rodG) {
+      r.armR.sh.rotation.set(-1.10, 0.05, 0.16); r.armR.el.rotation.set(-0.45, 0, 0);
+      r.armL.sh.rotation.set(-0.95, -0.12, -0.32); r.armL.el.rotation.set(-0.50, 0, 0);
+      if (FW.rodG.parent !== m.root) m.root.add(FW.rodG);
+      FW.rodG.position.set(0.30, 1.25, 0.30); FW.rodG.rotation.set(-0.62, 0.10, -0.06); FW.rodG.scale.setScalar(1.0);
+      if (FW.bowG && FW.bowG.parent !== r.armR.hand) { r.armR.hand.add(FW.bowG); FW.bowG.position.set(0, -0.16, 0.07); FW.bowG.rotation.set(0, 0, 0); FW.bowG.scale.setScalar(1.0); }
+    } else {
+      if (FW.bowG && FW.bowG.parent !== r.armR.hand) { r.armR.hand.add(FW.bowG); FW.bowG.position.set(0, -0.16, 0.07); FW.bowG.rotation.set(0, 0, 0); FW.bowG.scale.setScalar(1.0); }
+      if (FW.rodG && FW.rodG.parent !== r.armR.hand) { r.armR.hand.add(FW.rodG); FW.rodG.position.set(0, -0.2, 0.05); FW.rodG.rotation.set(0, 0, 0); }
     }
   } else if (st === 'air') {
     m.root.rotation.set(clamp(-FW.vy * 0.012, -0.22, 0.3), P.yaw, 0);
@@ -875,8 +930,16 @@ function syncFootModel(dt, steer) {
         if (FW.bowG.parent !== m.root) m.root.add(FW.bowG);
         FW.bowG.position.set(0.36, 1.22, 0.50); FW.bowG.rotation.set(0, 0.20, -0.42); FW.bowG.scale.setScalar(1.4);
       }
-    } else if (FW.bowG && FW.bowG.parent !== r.armR.hand) {
-      r.armR.hand.add(FW.bowG); FW.bowG.position.set(0, -0.16, 0.07); FW.bowG.rotation.set(0, 0, 0); FW.bowG.scale.setScalar(1.0);
+      if (FW.rodG && FW.rodG.parent !== r.armR.hand) r.armR.hand.add(FW.rodG);
+    } else if (FW.weapon === 'rod' && FW.rodG) {
+      r.armR.sh.rotation.set(-1.10, 0.05, 0.16); r.armR.el.rotation.set(-0.45, 0, 0);
+      r.armL.sh.rotation.set(-0.95, -0.12, -0.32); r.armL.el.rotation.set(-0.50, 0, 0);
+      if (FW.rodG.parent !== m.root) m.root.add(FW.rodG);
+      FW.rodG.position.set(0.30, 1.25, 0.30); FW.rodG.rotation.set(-0.62, 0.10, -0.06); FW.rodG.scale.setScalar(1.0);
+      if (FW.bowG && FW.bowG.parent !== r.armR.hand) { r.armR.hand.add(FW.bowG); FW.bowG.position.set(0, -0.16, 0.07); FW.bowG.rotation.set(0, 0, 0); FW.bowG.scale.setScalar(1.0); }
+    } else {
+      if (FW.bowG && FW.bowG.parent !== r.armR.hand) { r.armR.hand.add(FW.bowG); FW.bowG.position.set(0, -0.16, 0.07); FW.bowG.rotation.set(0, 0, 0); FW.bowG.scale.setScalar(1.0); }
+      if (FW.rodG && FW.rodG.parent !== r.armR.hand) { r.armR.hand.add(FW.rodG); FW.rodG.position.set(0, -0.2, 0.05); FW.rodG.rotation.set(0, 0, 0); }
     }
   } else if (st === 'climb') {
     m.root.rotation.set(0, P.yaw, 0);

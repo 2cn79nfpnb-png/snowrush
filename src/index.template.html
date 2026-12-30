@@ -373,6 +373,7 @@ body.pgmode #altTxt{display:block!important}
 
 /* ===== v3.0：背包 / 联机房间 / 传送 ===== */
 #bagPanel{position:fixed;right:calc(14px + var(--safe-r));top:calc(66px + var(--safe-t));z-index:36;pointer-events:auto;width:min(340px,86vw)}
+#bagPanel .bagCard{max-height:calc(100vh - 84px - var(--safe-t) - var(--safe-b));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .bagCard{background:rgba(8,17,34,.92);border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .bagTitle{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:15px;margin-bottom:6px;letter-spacing:.06em}
 .bagTitle button{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:8px;color:#fff;width:28px;height:28px;font-size:14px}
@@ -407,7 +408,7 @@ html.ink #bagPanel *,html.ink #mpPanel *{color:#000!important;-webkit-text-fill-
   <div class="lEn">XTREME SPORTS SIMULATOR</div>
   <div id="loaderBar"><div id="loaderFill"></div></div>
   <div id="loaderTxt">正在唤醒雪山…</div>
-  <div id="loaderTip">v3.4.0 极限运动模拟器：草原生存（生命/饱食/体力/饥荒/摔伤）· 木弓射箭狩猎 · 砍树割草采集 · 背包合成（木棍/箭矢/木弓/火堆）· 火堆烤肉 · 塞尔达级草浪/动态湖水/云影 · 三张大地图 · 越野车 · 跳伞 · 飞行 · 联机</div>
+  <div id="loaderTip">v3.5.0 极限运动模拟器：湖边钓鱼（鱼竿/浮漂/咬钩收竿/烤鱼）· 营地火堆（重生点/睡到清晨）· 11 个生存目标成就 · 自动性能守护（掉帧自动降特效，不卡机器）· 草原生存 · 木弓射箭狩猎 · 三张大地图 · 越野车 · 跳伞 · 飞行 · 联机</div>
 </div>
 
 <!-- ================= HUD ================= -->

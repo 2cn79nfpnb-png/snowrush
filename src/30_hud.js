@@ -152,6 +152,7 @@ const HUD = {
     addGroup('帧率上限', [['不限', 0], ['240', 240], ['144', 144], ['120', 120], ['60', 60]], () => G.maxFPS, v => { G.maxFPS = v; });
     addGroup('帧生成', [['关', 0], ['2×', 2], ['3×', 3]], () => (G.fg.on ? G.fg.mul : 0), v => { window.setFrameGen(v); });
     addGroup('帧率显示', [['开', true], ['关', false]], () => G.showFPS, v => { G.showFPS = v; $id('fpsPanel').style.display = v ? '' : 'none'; });
+    addGroup('性能守护', [['开', true], ['关', false]], () => (window.PERF ? PERF.guard : true), v => { if (window.PERF) { PERF.guard = v; try { localStorage.setItem('snowrush_guard_v1', v ? '1' : '0'); } catch (e) { } if (window.perfGuardSet) perfGuardSet(0); } });
     addGroup('声音', [['开', true], ['关', false]], () => G.soundOn, v => { G.soundOn = v; });
   },
 
@@ -293,8 +294,11 @@ const HUD = {
     }
     const bb = $id('bBoardFlip'); if (bb) bb.style.display = '';
     if (foot) {
-      const bowW = window.FW && FW.weapon === 'bow';
-      setTxt('bJump', '⬆', '跳跃'); setTxt('bGrab', bowW ? '🏹' : '⚔', bowW ? (FW.aim ? '射箭' : '举弓') : '挥砍'); setTxt('bBoost', '⚡', '冲刺');
+      const bowW = window.FW && FW.weapon === 'bow', rodW = window.FW && FW.weapon === 'rod';
+      setTxt('bJump', '⬆', '跳跃');
+      if (rodW) setTxt('bGrab', '🎣', (window.FISH && FISH.state === 'bite') ? '收竿!' : (FISH && FISH.state !== 'idle' ? '收竿' : '抛竿'));
+      else setTxt('bGrab', bowW ? '🏹' : '⚔', bowW ? (FW.aim ? '射箭' : '举弓') : '挥砍');
+      setTxt('bBoost', '⚡', '冲刺');
       ['bSpinL', 'bSpinR', 'bBoardFlip'].forEach(id => { const el = $id(id); if (el) el.style.display = 'none'; });
       const bf = $id('bFlip'); if (bf) { bf.style.display = ''; const i = bf.querySelector('.ic'), s3 = bf.querySelector('span:last-child'); if (i) i.textContent = '🎒'; if (s3) s3.textContent = '背包'; }
     } else if (sky) {

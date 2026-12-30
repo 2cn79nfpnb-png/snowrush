@@ -13,6 +13,9 @@ const gFPS = {
   warmup: 0,
 };
 const RES = { dyn: 1, pr: 1 };
+// v3.5 性能守护：持续掉帧时自动逐级简化特效（草丛减半 → 阴影降 1024 → 关草丛/阴影），帧率回来再逐级恢复
+const PERF = { guard: true, level: 0, slowT: 0, fastT: 0, shadowCap: -1, _init: false };
+window.PERF = PERF;
 
 /* 各画质档：基础像素比、阴影贴图边长、是否启用后期 */
 function qualityProfile() {
@@ -24,9 +27,10 @@ function qualityProfile() {
   if (G.quality === 'low') return { pr: clamp(1280 / cw, 0.5, 2.2), shadow: 1024, post: false, name: '流畅' };
   if (G.quality === 'lite') return { pr: clamp(768 / cw, 0.28, 1.6), shadow: 0, post: false, name: '低配极简' };
   if (G.quality === 'ink') return { pr: clamp(1152 / cw, 0.34, 1.8), shadow: 0, post: false, name: '墨水屏·黑白' };
-  // auto：按设备像素比起步（上限 2.6，宽度上限 2200），动态分辨率接管
-  const base = clamp(dpr, 1, 2.6);
-  return { pr: Math.min(base, 2200 / cw), shadow: 2048, post: true, name: '自动' };
+  // auto：按设备像素比起步；手机 / 平板起步更克制（像素比上限 2.0、宽度上限 1920、阴影 1024），动态分辨率接管
+  const mob = (navigator.maxTouchPoints > 0) || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+  const base = clamp(dpr, 1, mob ? 2.0 : 2.6);
+  return { pr: Math.min(base, (mob ? 1920 : 2200) / cw), shadow: mob ? 1024 : 2048, post: true, name: '自动' };
 }
 
 function applyResolution() {
@@ -52,9 +56,14 @@ function applyShadowQuality() {
   if (!W.renderer || !W.sun) return;
   const q = qualityProfile();
   const sun = W.sun;
-  if (q.shadow <= 0) { sun.castShadow = false; return; }
+  let want = q.shadow;
+  if (PERF.shadowCap >= 0) {
+    if (PERF.shadowCap === 0) { sun.castShadow = false; return; }
+    want = Math.min(want > 0 ? want : 2048, PERF.shadowCap);
+  }
+  if (want <= 0) { sun.castShadow = false; return; }
   sun.castShadow = true;
-  const size = (W.renderer.capabilities.maxTextureSize || 2048) >= 4096 ? q.shadow : Math.min(1024, q.shadow);
+  const size = (W.renderer.capabilities.maxTextureSize || 2048) >= 4096 ? want : Math.min(1024, want);
   if (sun.shadow.mapSize.x !== size) {
     sun.shadow.mapSize.set(size, size);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
@@ -86,8 +95,28 @@ function applyQualityAssets() {
   }
   W.lite = lite;
 }
+function perfApply() {
+  const lv = PERF.level;
+  const grass = lv <= 0 ? 1 : lv === 1 ? 0.5 : lv === 2 ? 0.5 : 0;
+  if (window.setGrassCarpetPerfScale) setGrassCarpetPerfScale(grass);
+  else if (typeof GRASS_CARPET !== 'undefined' && GRASS_CARPET.chunks) for (const im of GRASS_CARPET.chunks) im.count = Math.max(0, Math.floor(im.userData.per * grass));
+  PERF.shadowCap = lv <= 0 ? -1 : lv === 1 ? -1 : lv === 2 ? 1024 : 0;
+  applyShadowQuality();
+}
+window.perfGuardSet = function (lv) {
+  const prev = PERF.level;
+  PERF.level = clamp(lv, 0, 3); PERF.slowT = 0; PERF.fastT = 0;
+  perfApply();
+  if (G.started && window.HUD && HUD.toast) {
+    if (PERF.level > prev && PERF.level > 0) HUD.toast(`⚙ 性能守护 ${PERF.level}/3：` + (PERF.level === 1 ? '草丛减半稳帧' : PERF.level === 2 ? '阴影降到 1024' : '关闭草丛与阴影保流畅'), '#9be6ff');
+    else if (PERF.level < prev && PERF.level === 0) HUD.toast('⚙ 性能守护：帧率够了，画面恢复', '#7dffb0');
+  }
+  return PERF.level;
+};
 function onQualityChanged() {
   RES.dyn = 1; gFPS.fastCnt = 0; gFPS.slowCnt = 0;
+  PERF.level = 0; PERF.slowT = 0; PERF.fastT = 0; PERF.shadowCap = -1;   // 手动换画质：性能守护重新开始
+  if (window.setGrassCarpetPerfScale) setGrassCarpetPerfScale(1);
   // 墨水屏档默认限 60 帧（适配 60Hz 高刷墨水屏，又不会空耗电）；离开时还原
   if (G.quality === 'ink' && !G.maxFPS) { G.maxFPS = 60; G._inkCap = true; }
   else if (G._inkCap && G.quality !== 'ink') { G.maxFPS = 0; G._inkCap = false; }
@@ -300,6 +329,14 @@ function measureFPS(now, dtPres, isReal, dtReal) {
         gFPS.fastCnt++; gFPS.slowCnt = 0;
         if (gFPS.fastCnt >= 5 && RES.dyn < 1) { RES.dyn = Math.min(1, RES.dyn * 1.05); gFPS.fastCnt = 0; applyResolution(); }
       } else { gFPS.fastCnt = 0; gFPS.slowCnt = 0; }
+      // v3.5 性能守护：连续 2 秒低于目标帧率 78% → 自动降一级特效；连续 8 秒高于 93% → 回升一级
+      if (PERF.guard) {
+        if (fps < target * 0.78) { PERF.slowT += el; PERF.fastT = 0; }
+        else if (fps > target * 0.93) { PERF.fastT += el; PERF.slowT = Math.max(0, PERF.slowT - el * 0.5); }
+        if (PERF.slowT >= 2.0 && PERF.level < 3) { PERF.slowT = 0; window.perfGuardSet(PERF.level + 1); }
+        else if (PERF.fastT >= 8.0 && PERF.level > 0) { PERF.fastT = 0; window.perfGuardSet(PERF.level - 1); }
+        if (PERF.slowT > 6) PERF.slowT = 6; if (PERF.fastT > 12) PERF.fastT = 12;
+      }
     }
   }
   if (G.showFPS && now - gFPS.lastHud > 220) {
@@ -485,6 +522,7 @@ async function boot() {
     const fgs = localStorage.getItem('snowrush_fg_v1');
     if (fgs === '2' || fgs === '3') { G.fg.on = true; G.fg.mul = +fgs; }
   } catch (e) { }
+  try { if (localStorage.getItem('snowrush_guard_v1') === '0') PERF.guard = false; } catch (e) { }
   if (G.quality === 'ink' && !G.maxFPS) { G.maxFPS = 60; G._inkCap = true; }
   try {
     setL(5, '正在准备渲染器…'); await _raf(); await _raf(); await _wait(20);
