@@ -25,10 +25,27 @@ import android.widget.FrameLayout;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private WebView web;
+    // v3.6.0 build24：应用内 127.0.0.1 静态服务器，用 http 同源加载拆分版网页（assets/web/）
+    // —— 解决 file:// 下贴图跨源污染 canvas 导致 getImageData 失败的问题，同时让拆分资源可被浏览器缓存
+    private ServerSocket httpSrv;
+    private ExecutorService httpPool;
+    private int httpPort = 0;
+    private static final String LOCAL_ORIGIN_PREFIX = "http://127.0.0.1:";
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -48,6 +65,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 19 && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
+        try { startLocalServer(); } catch (Throwable t) { httpPort = 0; }
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#0b1220"));
         WebSettings s = web.getSettings();
@@ -77,7 +95,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return !url.startsWith("file:///android_asset/");
+                return !(url.startsWith("file:///android_asset/") || (httpPort > 0 && url.startsWith(LOCAL_ORIGIN_PREFIX + httpPort + "/")));
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -91,8 +109,93 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0b1220"));
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl(httpPort > 0 ? (LOCAL_ORIGIN_PREFIX + httpPort + "/index.html") : "file:///android_asset/index.html");
         hideSystemUI();
+    }
+
+    /* ---------- 应用内本地 HTTP 服务器（127.0.0.1 随机端口，只读 assets/web/） ---------- */
+    private void startLocalServer() throws Exception {
+        final android.content.res.AssetManager am = getAssets();
+        InputStream probe = am.open("web/index.html");
+        probe.close();
+        httpSrv = new ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"));
+        httpPort = httpSrv.getLocalPort();
+        httpPool = Executors.newFixedThreadPool(4);
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (true) {
+                    try {
+                        final Socket s = httpSrv.accept();
+                        httpPool.execute(new Runnable() {
+                            @Override
+                            public void run() { serveAsset(s, am); }
+                        });
+                    } catch (Exception e) {
+                        if (httpSrv == null || httpSrv.isClosed()) break;
+                    }
+                }
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static String mimeOf(String p) {
+        String q = p.toLowerCase();
+        if (q.endsWith(".html")) return "text/html; charset=utf-8";
+        if (q.endsWith(".js")) return "application/javascript; charset=utf-8";
+        if (q.endsWith(".css")) return "text/css; charset=utf-8";
+        if (q.endsWith(".webp")) return "image/webp";
+        if (q.endsWith(".png")) return "image/png";
+        if (q.endsWith(".jpg")) return "image/jpeg";
+        if (q.endsWith(".webmanifest")) return "application/manifest+json; charset=utf-8";
+        if (q.endsWith(".json")) return "application/json; charset=utf-8";
+        return "application/octet-stream";
+    }
+
+    private void serveAsset(Socket s, android.content.res.AssetManager am) {
+        try {
+            s.setSoTimeout(5000);
+            BufferedReader br = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
+            String first = br.readLine();
+            if (first == null) return;
+            String line;
+            while ((line = br.readLine()) != null && line.length() > 0) { }
+            String[] sp = first.split(" ");
+            if (sp.length < 2) return;
+            String path = sp[1];
+            int qi = path.indexOf('?');
+            if (qi >= 0) path = path.substring(0, qi);
+            if (path.equals("/")) path = "/index.html";
+            OutputStream out = s.getOutputStream();
+            if (path.contains("..")) {
+                out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("US-ASCII"));
+                out.flush();
+                return;
+            }
+            InputStream in = null;
+            try { in = am.open("web" + path); } catch (IOException e) { in = null; }
+            if (in == null) {
+                out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("US-ASCII"));
+                out.flush();
+                return;
+            }
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            in.close();
+            byte[] data = bos.toByteArray();
+            String head = "HTTP/1.1 200 OK\r\nContent-Type: " + mimeOf(path) + "\r\nContent-Length: " + data.length
+                    + "\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
+            out.write(head.getBytes("US-ASCII"));
+            out.write(data);
+            out.flush();
+        } catch (Exception e) {
+        } finally {
+            try { s.close(); } catch (Exception e) { }
+        }
     }
 
     /* v3.6：同分辨率下挑最高刷新率（≤144Hz）——高刷屏手机直接解锁 90/120Hz，画面更跟手 */
@@ -193,6 +296,8 @@ public class MainActivity extends Activity {
             web.destroy();
             web = null;
         }
+        try { if (httpSrv != null) httpSrv.close(); } catch (Exception e) { }
+        if (httpPool != null) httpPool.shutdownNow();
         super.onDestroy();
     }
 

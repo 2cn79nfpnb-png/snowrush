@@ -154,6 +154,43 @@ const HUD = {
     addGroup('帧率显示', [['开', true], ['关', false]], () => G.showFPS, v => { G.showFPS = v; $id('fpsPanel').style.display = v ? '' : 'none'; });
     addGroup('性能守护', [['开', true], ['关', false]], () => (window.PERF ? PERF.guard : true), v => { if (window.PERF) { PERF.guard = v; try { localStorage.setItem('snowrush_guard_v1', v ? '1' : '0'); } catch (e) { } if (window.perfGuardSet) perfGuardSet(0); } });
     addGroup('声音', [['开', true], ['关', false]], () => G.soundOn, v => { G.soundOn = v; });
+    // v3.6.0 build24：存档导出 / 导入（JSON，v1 旧存档也能导入并自动迁移）
+    {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'display:flex;gap:6px;align-items:center;margin:0 4px;flex-wrap:wrap;justify-content:center';
+      const lb = document.createElement('span');
+      lb.textContent = '存档'; lb.style.cssText = 'font-size:11px;color:#9bbadc;font-weight:700;letter-spacing:.08em';
+      const bex = document.createElement('button'); bex.className = 'optBtn'; bex.textContent = '💾 导出';
+      bex.addEventListener('click', () => {
+        try {
+          const str = saveExportStr();
+          try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(str).catch(() => { }); } catch (e) { }
+          const blob = new Blob([str], { type: 'application/json' });
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'xtreme-save-v2.json';
+          document.body.appendChild(a); a.click();
+          setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch (e) { } if (a.parentNode) a.parentNode.removeChild(a); }, 1500);
+          HUD.toast('💾 存档已导出（xtreme-save-v2.json，已复制到剪贴板）', '#9be6ff');
+        } catch (e) { HUD.toast('导出失败：' + e.message, '#ff8f6b'); }
+      });
+      const bimp = document.createElement('button'); bimp.className = 'optBtn'; bimp.textContent = '📥 导入';
+      bimp.addEventListener('click', () => {
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+        inp.style.display = 'none';
+        inp.addEventListener('change', () => {
+          const f = inp.files && inp.files[0]; if (!f) { if (inp.parentNode) inp.parentNode.removeChild(inp); return; }
+          const rd = new FileReader();
+          rd.onload = () => {
+            const r = saveImportStr(String(rd.result));
+            HUD.toast((r.ok ? '📥 ' : '⚠️ ') + r.msg, r.ok ? '#8fe6a0' : '#ff8f6b');
+            if (r.ok) setTimeout(() => location.reload(), 700);
+          };
+          rd.readAsText(f);
+        });
+        document.body.appendChild(inp); inp.click();
+      });
+      wrap.appendChild(lb); wrap.appendChild(bex); wrap.appendChild(bimp);
+      row.appendChild(wrap);
+    }
     if (window.ARM_TUNE && ARM_TUNE.enabled && ARM_TUNE.settings) {
       const note = document.createElement('div');
       note.id = 'armNote';

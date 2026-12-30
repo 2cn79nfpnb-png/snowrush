@@ -87,6 +87,23 @@ function glowMat(color, key) {
   if (!m) { m = new THREE.MeshBasicMaterial({ color }); _stdCache.set(k, m); }
   return m;
 }
+/* v3.6.0 build24：统一的 3D 对象资源释放（几何体 + 可选材质/贴图），用于运行时动态创建后移除的对象 */
+function disposeObj3D(root, withMat) {
+  if (!root || !root.traverse) return;
+  root.traverse(o => {
+    if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return;
+    if (o.geometry && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) { } }
+    if (withMat && o.material) {
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const mm of ms) {
+        if (!mm) continue;
+        if (withMat === 'deep' && mm.map && mm.map.dispose) { try { mm.map.dispose(); } catch (e) { } }
+        try { mm.dispose(); } catch (e) { }
+      }
+    }
+  });
+}
+window.disposeObj3D = disposeObj3D;
 function mkPart(geo, mat, sx, sy, sz, x, y, z, rx, ry, rz) {
   const m = new THREE.Mesh(geo, mat);
   m.scale.set(sx, sy, sz); m.position.set(x || 0, y || 0, z || 0);

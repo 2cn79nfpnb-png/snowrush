@@ -2,6 +2,7 @@
 dist/
 apk/build/
 apk/assets/index.html
+apk/assets/web/
 src/06_embed.js
 *.idsig
 *.apk

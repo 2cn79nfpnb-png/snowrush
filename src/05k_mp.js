@@ -5,7 +5,7 @@
  *   · 服务器地址支持：192.168.3.5、192.168.3.5:8787、[240e:...::1]:8787、
  *     ws://[240e:...]:8787 —— 不写端口默认 8787
  * ===================================================================== */
-const MP = { ws: null, status: 'off', room: '', name: '', addr: '', id: '', peers: new Map(), sendT: 0, _msgN: 0 };
+const MP = { ws: null, status: 'off', room: '', name: '', addr: '', id: '', peers: new Map(), sendT: 0, _msgN: 0, want: false, retry: 0, retryTimer: null, hbTimer: null, lastRecv: 0, base: '' };
 const MP_COLORS = [0xff5a36, 0x2f8fd8, 0x38c172, 0xffd23f, 0xb07cff, 0xff7ab0, 0x22c8c8, 0xf08a24];
 
 function mpParseAddr(raw) {
@@ -85,6 +85,8 @@ function mpAddPeer(id, name) {
 function mpRemovePeer(id) {
   const p = MP.peers.get(id); if (!p) return;
   if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+  // v3.6.0 build24 资源释放：人偶的几何体、材质和名字牌贴图都是每人新建的，离开/清场时释放（之前只从场景摘掉会一直占显存）
+  if (p.mesh && window.disposeObj3D) disposeObj3D(p.mesh, 'deep');
   MP.peers.delete(id);
 }
 function mpClearPeers() { for (const id of Array.from(MP.peers.keys())) mpRemovePeer(id); }
@@ -101,37 +103,70 @@ function mpUpdateChip() {
     c.style.display = 'flex'; c.textContent = `🌐 房间 ${MP.room} · ${MP.peers.size + 1} 人联机`;
   } else c.style.display = 'none';
 }
+function mpClearTimers() {
+  if (MP.retryTimer) { clearTimeout(MP.retryTimer); MP.retryTimer = null; }
+  if (MP.hbTimer) { clearInterval(MP.hbTimer); MP.hbTimer = null; }
+}
+/* 心跳独立于渲染帧率（setInterval）：每 5 秒发 ping；18 秒没收到任何消息 → 认为连接假死，关掉触发重连 */
+function mpStartHeartbeat() {
+  if (MP.hbTimer) { clearInterval(MP.hbTimer); MP.hbTimer = null; }
+  MP.hbTimer = setInterval(() => {
+    const ws = MP.ws;
+    if (!ws || ws.readyState !== 1) return;
+    if (MP.lastRecv && Date.now() - MP.lastRecv > 18000) { try { ws.close(); } catch (e) { } return; }
+    try { ws.send(JSON.stringify({ t: 'ping', ts: Date.now() })); } catch (e) { }
+  }, 5000);
+}
 function mpDisconnect(msg) {
+  MP.want = false;                          // 手动断开：不再自动重连
+  mpClearTimers();
   if (MP.ws) { try { MP.ws.onclose = null; MP.ws.close(); } catch (e) { } }
-  MP.ws = null; mpClearPeers(); MP.room = '';
+  MP.ws = null; mpClearPeers(); MP.room = ''; MP.retry = 0;
   if (msg !== false) mpSetStatus(msg || '已断开', '#9aa7b8');
   mpUpdateChip();
 }
-function mpConnect(addrRaw, room, name) {
-  const parsed = mpParseAddr(addrRaw);
-  if (!parsed) { mpSetStatus('请填写服务器地址（例如 192.168.3.5 或 [240e:xxx::1]:8787）', '#ff8f6b'); return; }
-  room = String(room || '').trim().toUpperCase() || mpCode();
-  name = String(name || '').trim() || ('玩家' + Math.floor(Math.random() * 90 + 10));
-  if (MP.ws) { try { MP.ws.onclose = null; MP.ws.close(); } catch (e) { } }
-  mpClearPeers();
-  MP.room = room; MP.name = name; MP.addr = parsed.base;
-  try { localStorage.setItem('xtreme_mp_v1', JSON.stringify({ addr: addrRaw, name })); } catch (e) { }
-  const url = `${parsed.base}/ws?room=${encodeURIComponent(room)}&name=${encodeURIComponent(name)}`;
-  mpSetStatus(`正在连接 ${parsed.base} …`, '#9be6ff');
+/* 断线自动重连：1s → 2s → 4s → 8s → 10s 封顶，一直重试直到手动断开 */
+function mpScheduleReconnect() {
+  if (!MP.want || MP.retryTimer) return;
+  const delay = Math.min(10000, 1000 * Math.pow(2, Math.min(MP.retry, 4)));
+  MP.retry++;
+  mpSetStatus(`连接断开 · ${Math.round(delay / 1000)} 秒后自动重连（第 ${MP.retry} 次，点「断开」取消）…`, '#ffcf6b');
+  mpUpdateChip();
+  MP.retryTimer = setTimeout(() => { MP.retryTimer = null; mpOpen(); }, delay);
+}
+function mpOpen() {
+  if (!MP.want || !MP.base) return;
+  if (MP.hbTimer) { clearInterval(MP.hbTimer); MP.hbTimer = null; }
+  if (MP.ws) { try { MP.ws.onclose = null; MP.ws.close(); } catch (e) { } MP.ws = null; }
+  const room = MP.room, name = MP.name;
+  const url = `${MP.base}/ws?room=${encodeURIComponent(room)}&name=${encodeURIComponent(name)}`;
   let ws;
-  try { ws = new WebSocket(url); } catch (e) { mpSetStatus('地址格式不对：' + e.message, '#ff8f6b'); return; }
-  MP.ws = ws;
-  ws.onopen = () => { if (MP.ws === ws) mpSetStatus(`已连接 · 房间 ${room} · 把房间码/服务器地址告诉朋友即可加入`, '#8fe6a0'); };
-  ws.onerror = () => { if (MP.ws === ws) mpSetStatus('连接失败：检查地址、端口(默认 8787)与防火墙', '#ff8f6b'); };
-  ws.onclose = () => { if (MP.ws === ws) { MP.ws = null; mpClearPeers(); mpSetStatus('连接已断开', '#9aa7b8'); mpUpdateChip(); } };
+  try { ws = new WebSocket(url); } catch (e) { mpScheduleReconnect(); return; }
+  MP.ws = ws; MP.lastRecv = Date.now(); mpStartHeartbeat();
+  ws.onopen = () => {
+    if (MP.ws !== ws) return;
+    MP.lastRecv = Date.now();
+    mpSetStatus(`已连接 · 房间 ${room} · 把房间码/服务器地址告诉朋友即可加入`, '#8fe6a0');
+  };
+  ws.onerror = () => { if (MP.ws === ws) mpSetStatus('连接失败：检查地址、端口(默认 8787)与防火墙，稍后会自动重试', '#ff8f6b'); };
+  ws.onclose = () => {
+    if (MP.ws !== ws) return;
+    MP.ws = null;
+    if (MP.hbTimer) { clearInterval(MP.hbTimer); MP.hbTimer = null; }
+    mpClearPeers(); mpUpdateChip();
+    if (MP.want) mpScheduleReconnect(); else mpSetStatus('连接已断开', '#9aa7b8');
+  };
   ws.onmessage = ev => {
     if (MP.ws !== ws) return;
+    MP.lastRecv = Date.now();
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.t === 'welcome') {
-      MP.id = m.id;
+      const wasReconnect = MP.retry > 0 || MP._hadWelcome;
+      MP.retry = 0; MP.id = m.id; MP._hadWelcome = true;
+      mpClearPeers();                                   // 重连后以服务器名单为准，清掉旧人偶
       (m.peers || []).forEach(p => mpAddPeer(p.id, p.name));
       mpSetStatus(`已加入房间 ${room} · 当前 ${MP.peers.size + 1} 人`, '#8fe6a0'); mpUpdateChip();
-      if (window.HUD && HUD.toast) HUD.toast(`🌐 已加入联机房间 ${room}`, '#9be6ff');
+      if (window.HUD && HUD.toast) HUD.toast(wasReconnect ? `🔁 已重新连接房间 ${room}` : `🌐 已加入联机房间 ${room}`, '#9be6ff');
     } else if (m.t === 'join') {
       mpAddPeer(m.id, m.name);
       if (window.HUD && HUD.toast) HUD.toast(`👋 ${m.name} 加入了房间`, '#9be6ff');
@@ -144,10 +179,27 @@ function mpConnect(addrRaw, room, name) {
       const p = MP.peers.get(m.id); if (!p) return;
       p.m = m.m; p.sp = m.sp; p.fs = m.fs;
       p.tx = m.x; p.ty = m.y; p.tz = m.z; p.tyaw = m.yaw; p.spd = m.spd || 0; p.has = true;
+    } else if (m.t === 'pong') {
+      // 心跳回包：lastRecv 已在上面刷新
     } else if (m.t === 'err') {
+      MP.want = false; MP.retry = 0; mpClearTimers();   // 被服务器拒绝（如房间已满）：不重连
       mpSetStatus(m.msg || '加入失败', '#ff8f6b');
     }
   };
+}
+function mpConnect(addrRaw, room, name) {
+  const parsed = mpParseAddr(addrRaw);
+  if (!parsed) { mpSetStatus('请填写服务器地址（例如 192.168.3.5 或 [240e:xxx::1]:8787）', '#ff8f6b'); return; }
+  room = String(room || '').trim().toUpperCase() || mpCode();
+  name = String(name || '').trim() || ('玩家' + Math.floor(Math.random() * 90 + 10));
+  if (MP.retryTimer) { clearTimeout(MP.retryTimer); MP.retryTimer = null; }
+  if (MP.ws) { try { MP.ws.onclose = null; MP.ws.close(); } catch (e) { } MP.ws = null; }
+  mpClearPeers();
+  MP.room = room; MP.name = name; MP.addr = parsed.base; MP.base = parsed.base;
+  MP.want = true; MP.retry = 0; MP._hadWelcome = false;
+  try { localStorage.setItem('xtreme_mp_v1', JSON.stringify({ addr: addrRaw, name })); } catch (e) { }
+  mpSetStatus(`正在连接 ${parsed.base} …`, '#9be6ff');
+  mpOpen();
 }
 
 /* ---------------- 每帧调用：发送 + 插值 ---------------- */

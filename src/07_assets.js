@@ -59,8 +59,8 @@ function _assetNormal(im, strength) {
 }
 async function preloadAssets() {
   const imgs = await Promise.all([
-    _assetImg(TEXB64.snow), _assetImg(TEXB64.rock), _assetImg(TEXB64.cliff),
-    _assetImg(TEXB64.wood), _assetImg(TEXB64.pine), _assetImg(TEXB64.grass),
+    _assetImg(TEXSRC.snow), _assetImg(TEXSRC.rock), _assetImg(TEXSRC.cliff),
+    _assetImg(TEXSRC.wood), _assetImg(TEXSRC.pine), _assetImg(TEXSRC.grass),
   ]);
   ASSETS.grassIm = imgs[5];
   ASSETS.grass = _assetTex(imgs[5]);

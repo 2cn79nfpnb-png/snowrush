@@ -9,6 +9,7 @@ on:
       - "src/**"
       - "vendor/**"
       - "build.py"
+      - "apk/AndroidManifest.xml"
       - ".github/workflows/deploy-pages.yml"
 
 permissions:
@@ -28,13 +29,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Build single-file HTML
+      - name: Install build dependencies (Pillow for WebP / PWA icons)
+        run: python3 -m pip install --quiet pillow
+      - name: Build split web bundle
         run: python3 build.py
       - name: Stage site
         run: |
-          mkdir -p site
-          cp dist/index.html site/index.html
-          ls -la site
+          rm -rf site && mkdir -p site
+          cp -R dist/web/. site/
+          test -f site/index.html && test -f site/sw.js && test -f site/app/game.js
+          ls -la site site/app site/app/tex
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -42,6 +42,22 @@
 - **📍 界面可见**：暂停菜单「高级选项」底部显示「📱 ARM 芯片优化：Adreno 750 · 8核 · 12GB → 高档 · arm64-v8a」，FPS 面板自动档显示「自动·ARM高/中/省」；性能守护（v3.5）与 ARM 档位联动——ARM 档位下第 2 级阴影降到 512、第 3 级关阴影和草丛，帧率回来再逐级恢复。
 - 新增 `src/05q_armtune.js`；`tools/v36_arm_mobile.mjs`（分档 / 档位生效 / 草丛与性能守护联动 / 安卓桥 / 弱机 / 桌面回退自测）、`tools/v36_shots.mjs`（截图）可复现。
 
+**v3.6.0 build24 拆包瘦身 + 联机加固 + 资源释放 + 存档 v2（版本号仍是 3.6.0）**：按代码评审逐条改。
+- **📦 拆包：8.75 MB 单文件 → 3.77 MB 拆分网页（`dist/web/`）**：`index.html` 10 KB · `app/styles.css` 34 KB · `app/three.min.js` 594 KB · `app/game.js` 513 KB · 6 张贴图改成独立 **WebP**（`app/tex/*.webp` 共约 2.60 MB：snow 203 / rock 654 / cliff 585 / wood 481 / pine 309 / grass 366 KB）· 图标 26 KB · manifest + sw 2 KB → **合计 3778 KB**；首屏只要 HTML+CSS+JS = **1150 KB**，贴图随后加载、各自独立缓存。`dist/index.html` 仍保留**单文件版**（8.75 MB，`file://` 双击可玩、iOS/老测试兼容）——拆分版在 `file://` 下读本地贴图会被 canvas 跨源污染（`SecurityError`），所以拆分版走 http(s)（Pages / 本地 `python3 -m http.server` / APK 内置服务器）。
+- **📴 PWA 离线缓存**：`sw.js`（缓存名 `xtreme-v3.6.0-b24`）预缓存 14 个核心文件：页面 navigation 走 network-first 回退缓存、js/css 走 stale-while-revalidate、贴图/图标 cache-first；`manifest.webmanifest` 全屏横屏，带 192/512 图标。实测：访问一次 → 断网重载仍进标题页，无 404、无报错（`tools/v36_split_pwa.mjs`）。
+- **🌐 联机服务端加固（`server/room-server.mjs`）**：单帧上限 1 MB → **16 KB**；每连接**令牌桶限速 80 条/秒**（突发 160，持续刷屏踢掉）；状态消息**字段白名单 + 数值钳制**（x/z ±6000、y −200..3000、yaw ±10、spd 0..200、fs 0..9、m/sp/rd 只留字母数字、输出 ≤640 B，客户端 id 不能伪造）；昵称清洗（去控制字符/尖括号，≤12 字）；同 IP **入房限流 40 次/分**（超出 429）；总连接上限 256、房间 16 人满员报错并回收；**心跳 Ping/Pong**（15 s 一次、45 s 无数据判死清理，补上 op 0xA pong 处理）；新增 `/health`、`/rooms`；响应头 nosniff / no-store。顺手修了「房间已满被拒的连接让连接计数永远 +1」的计数泄漏。
+- **🌐 联机客户端（`src/05k_mp.js`）**：**断线自动重连**（1→2→4→8→10 s 退避直到手动「断开」；被服务器拒绝如房间已满不重连）、**5 秒应用层心跳** ping/pong（独立 `setInterval`，不依赖渲染帧率，低帧率机器不会误判假死）、18 秒收不到任何消息主动关掉触发重连、重连 `welcome` 先清旧人偶再按服务器名单重建、toast「🔁 已重新连接房间」。
+  - 自测：`tools/v36_mp_server.mjs` 23 项全过（清洗/钳制/限速/超帧断开/心跳回收/房间上限/连接计数回收/429）；`tools/v36_mp_browser.mjs` 8 步全过（双人互见 → 心跳保鲜 → 杀服务器显示「自动重连」→ 重启后自动回房并重新看到对方 → 手动断开保持断开）。
+- **🧹 资源释放 / 内存审计（`tools/v36_mem_audit.mjs`，读 `W.renderer.info` + 遍历场景）**：
+  - 修 ① **联机人偶**：离开/清场时只从场景摘掉，几何体/材质/名字牌 CanvasTexture 永不释放 → 现在用 `disposeObj3D` 释放。实测：3 个人偶可见时 +28 几何体 / +3 贴图 / +30 网格，移除后回到 0 / 0 / 0。
+  - 修 ② **换雪具/换地图后武器重复创建**：`attachFootWeapons()` 每次重建人物都把剑重新 new 一份（4 个新几何体 + 3 个新材质），而弓和鱼竿被留在旧手上不再可见（换图后弓/鱼竿消失）→ 现在把已有的剑/弓/鱼竿重新挂到新模型手上，缺了才新建。
+  - 修 ③ **火堆**：`survClearFires()` 移除时释放几何体与材质。
+  - 审计结论：连切 3 轮 6 种雪具：0 增长；联机人偶 4 轮进出：0 残留；9 张地图切 2 轮：场景几何体 / 网格 / 子节点数**完全不增**（第 2 轮 GPU 上传数 +12~18 是一次性懒上传、每次运行略有浮动，场景对象数没有增加）；猎物两轮生成/清除：第 2 轮 0 增长（物种模板缓存）；lite 档草原一帧：539 draw calls / 296,384 三角形 / 23 张贴图。
+- **💾 存档系统 v2（`src/05r_save.js`）**：统一存档 `snowrush_save_v2`（ver 2）；启动**自动迁移 v1**（原 5 个散落的 `snowrush_*` 键保留只读兼容）；生存背包 / 弓 / 鱼竿 / 武器 / 生存目标 / 营地**每 4 秒自动存盘**，切后台、关页面再存一次，重载恢复；高级选项新增「💾 导出 / 📥 导入」（导出 `xtreme-save-v2.json` 并复制到剪贴板，**v1 旧存档 JSON 也能导入并自动迁移**，坏文件给提示不写入）。`tools/v36_save.mjs` 9 项全过。
+- **📱 安卓壳改用内置 127.0.0.1 本地服务器加载拆分版**：`MainActivity` 启动时在 `127.0.0.1` 随机端口开只读静态服务器（Java `ServerSocket` + 4 线程池，只服务 `assets/web/`，拒绝 `..` 路径穿越，带 MIME/Content-Length/Content-Type，`onDestroy` 关闭），WebView 载入 `http://127.0.0.1:<port>/index.html` —— 绕开 `file://` 贴图跨源污染，拆分资源还能被 WebView 缓存；`shouldOverrideUrlLoading` 白名单只放行该本地源与 `file:///android_asset/`。APK 只内置 `assets/web/`（不再带 8.75 MB 单文件）→ **APK 从 6.29 MB 瘦到 3.08 MB**。
+- **版本号照旧 3.6.0**（`versionName=3.6.0`，`versionCode` 23 → 24），tag `v3.6.0` 与 Release 资产替换为 build24。Pages 工作流改为直接发布 `dist/web/`。
+- 新增 `tools/v36_split_pwa.mjs` · `tools/v36_mp_server.mjs` · `tools/v36_mp_browser.mjs` · `tools/v36_mem_audit.mjs` · `tools/v36_save.mjs`。
+
 **v3.5 钓鱼 + 营地过夜 + 生存目标 + 性能守护（build22）**：继续往「更好玩 + 不卡机器」两个方向加料。
 - **🎣 湖边钓鱼**：背包合成 **鱼竿**（2 木棍 + 2 纤维）→ 装备后站到草原 / 森林湖边，面向水面按 `C` / 🎣 **抛竿**（11 米内有水才行）；浮漂落水后等 2~5 秒，提示「🐟 咬钩了！」时 1.15 秒内**再按一次收竿**就能钓上来——鲤鱼 / 虹鳟 / 锦鲤 / 大草鱼（概率不同），每钓到一条算 40 分。没咬就收竿、走动了线会被扯回、错过咬钩鱼会跑掉。生鱼拿去火堆按 F 就能**烤成烤鱼**（+32 饱食 +4 生命），生吃腥（+8 饱食 -1 生命）。
 - **🌙 营地火堆**：生出来的火堆就是**营地**（重生点不再固定出生点；倒下后直接在营火旁醒来）。火堆旁按 `F`：有生肉 / 生鱼就一起烤熟；黄昏 / 夜晚（按 `T` 切时段，或暂停菜单切）会**睡到清晨**——体力回满、生命 +2 心、饱食 +15。火边照样缓慢回血。
@@ -171,24 +187,26 @@ node server/room-server.mjs          # 默认端口 8787，也可 PORT=9000 node
 只依赖 Python 3：
 
 ```bash
-python3 build.py            # src/*.js + vendor/three.min.js + src/tex/* → dist/index.html（约 8.4 MB）
+python3 build.py            # 同时产出：dist/web/（拆分版：HTML/CSS/JS 分离 + WebP 贴图 + PWA）与 dist/index.html（单文件 8.75 MB，file:// 可玩）
 ```
+
+需要 Pillow（`pip install pillow`）把 `src/tex/*` 转 WebP 与生成 PWA 图标。拆分版必须经 http(s) 打开（例如 `python3 -m http.server --directory dist/web 8000`），直接双击 file:// 请用 `dist/index.html`。
 
 ### 打安卓 APK
 
 `apk/` 是一个极简 WebView 壳（原生 Java + `aapt`/`ecj`/`d8`/`zipalign`/`apksigner`，不依赖 Gradle）：
 
 ```bash
-cp dist/index.html apk/assets/index.html
-cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.6.0 VERSION_CODE=23 ./build_apk.sh
-# 产物：dist/极限运动模拟器-XTREME-v3.6.0-build23.apk（约 6.3 MB）
+cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.6.0 VERSION_CODE=24 ./build_apk.sh
+# 脚本会自动把 ../dist/web 拷成 assets/web（拆分版 + WebP 贴图），由应用内 127.0.0.1 本地服务器加载
+# 产物：dist/极限运动模拟器-XTREME-v3.6.0-build24.apk（约 3.1 MB）
 ```
 
 **装不上 / 提示「与现有软件包冲突」**：安卓只允许同一签名的 APK 覆盖安装。v3.0~v3.2.0（build15~17）误用了新生成的签名，和手机里旧版「雪境狂飙」`com.snowrush.game`（build1~14，含墨水屏用户装的 v2.x）对不上。**v3.2.1 build18 已改回旧版的原始签名**（证书 `F3:54:A8:…:83:3E`，存放在 `apk/signing/debug.keystore` 固定下来），所以旧版用户直接装 `v3.2.2-build19.apk` 就能覆盖升级、存档/设置不丢，不用卸载。
 - 如果你之前装过 build15~17 的新签名版（或并排版 `com.snowrush.xtreme`）导致仍然冲突：卸载那一个再装 build18 即可；想两个 App 并存就用并排版 `v3.2.2-build19-alt.apk`（包名 `com.snowrush.xtreme`、应用名「极限运动 XTREME」）。
 - 换包名/应用名并排安装：`APP_PKG=com.snowrush.xtreme APP_LABEL="极限运动 XTREME" OUT_SUFFIX=-alt ./build_apk.sh`。
 
-v3.0.0 的壳工程改动：`android:label="极限运动模拟器"`、加了 `INTERNET` 权限和 `usesCleartextTraffic="true"`（WebView 里要连 `ws://` 局域网 / IPv6 房间服务器）。壳工程要点：`minSdk 24`、`sensorLandscape` 横屏、硬件加速开、`file:///android_asset/index.html` 加载。
+v3.0.0 的壳工程改动：`android:label="极限运动模拟器"`、加了 `INTERNET` 权限和 `usesCleartextTraffic="true"`（WebView 里要连 `ws://` 局域网 / IPv6 房间服务器）。壳工程要点：`minSdk 24`、`sensorLandscape` 横屏、硬件加速开；build24 起 WebView 改载 `http://127.0.0.1:<随机端口>/index.html`（内置静态服务器读 `assets/web/`），不再用 `file:///android_asset/index.html`。
 
 ## 目录
 
@@ -205,6 +223,7 @@ src/
   05o_fishing.js      钓鱼系统（v3.5）：鱼竿、抛竿、浮漂、咬钩收竿、鱼类、烤鱼
   05p_goals.js        生存目标（v3.5）：11 个成就目标与进度提示
   05q_armtune.js      ARM 芯片 & 手机专版优化（v3.6）：GPU/SoC 识别、高/中/省档位、阴影隔帧、泛光与草丛裁剪
+  05r_save.js         存档系统 v2（build24）：v1 自动迁移、背包自动存盘、导出/导入 JSON
   05j_skydive.js      高空跳伞
   05k_mp.js           联机客户端（地址解析、房间、0.1s 状态同步、远端人偶）
   07_assets.js        材质资源装配          08_tex.js  贴图 / 程序化纹理
@@ -216,11 +235,13 @@ src/
   40_main.js          相机、画质档、主循环、键盘绑定、启动
   index.template.html 页面骨架与 CSS（背包面板、联机面板、触屏按钮）
   tex/                雪 / 岩 / 崖 / 木 / 松 / 草 贴图（构建时内嵌 base64）
-server/room-server.mjs  联机房间服务器（Node ESM，零依赖）
+server/room-server.mjs  联机房间服务器（Node ESM，零依赖；build24 加固：限速/钳制/心跳/限流/health）
+dist/web/               拆分版网页（build24）：index.html + app/{styles.css,three.min.js,game.js,tex/*.webp,icons/} + sw.js + manifest
+dist/index.html         单文件网页版（file:// 兼容）
 vendor/three.min.js     Three.js r149
 build.py                构建脚本
 apk/                    安卓壳工程与打包脚本
-tools/                  无头 Chromium 自测脚本（v30_smoke / v30_cliff / v30_mp 等）
+tools/                  无头 Chromium 自测脚本（v30_smoke / v35_fish_perf / v36_split_pwa / v36_mp_server / v36_mp_browser / v36_mem_audit / v36_save 等）
 shots/                  自动测试截图（v30_*.png）
 ```
 
@@ -229,7 +250,9 @@ shots/                  自动测试截图（v30_*.png）
 - `tools/` 下的自测跑在云主机无头 Chromium（SwiftShader 软件渲染），**帧率不代表真机**；真机 2K/240 Hz / 低配档 / 墨水屏 60 Hz 档需要手机自己验证。
 - 联机是「同一场景里看到彼此」的轻量同步：远端玩家是简化人偶，不显示对方的雪板 / 伞翼 / 载具模型；暂不支持服务器广播地图切换。
 - 手机与电脑不在同一 Wi-Fi 时，要有公网 IPv6（或自己把 8787 端口映射出去）才能连。
-- 还没有音乐（只有 WebAudio 合成音效）；没有云存档。
+- 还没有音乐（只有 WebAudio 合成音效）；存档在本地（localStorage，可导出/导入 JSON），没有云存档。
+- 拆分版（`dist/web/`、Pages、APK）必须经 http(s) 打开；直接双击本地文件请用单文件版 `dist/index.html`。
+- APK 内置 127.0.0.1 本地服务器的接线在无头环境里只验证了构建/签名/包内容，没在真机 WebView 上实测（无法在本环境跑安卓）；如果真机上白屏，单文件回退只需把 `assets/web/index.html` 换回 `dist/index.html` 并改一行 `loadUrl`。
 - `ios/` 壳工程是早期实验，未随 v3.0 维护。
 
 ## 致谢与许可

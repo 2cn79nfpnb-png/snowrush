@@ -13,7 +13,7 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/home/user/android-sdk}}"
 BT="${ANDROID_BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
 AJ="${ANDROID_JAR:-$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)}"
 VERNAME="${VERSION_NAME:-3.6.0}"
-VERCODE="${VERSION_CODE:-23}"
+VERCODE="${VERSION_CODE:-24}"
 APP_PKG="${APP_PKG:-com.snowrush.game}"
 APP_LABEL="${APP_LABEL:-极限运动模拟器}"
 OUT_SUFFIX="${OUT_SUFFIX:-}"
@@ -21,7 +21,10 @@ OUT="../dist/极限运动模拟器-XTREME-v${VERNAME}-build${VERCODE}${OUT_SUFFI
 
 [ -x "$BT/aapt" ] || { echo "找不到 aapt，请设置 ANDROID_HOME 或 ANDROID_BUILD_TOOLS（当前：$BT）"; exit 1; }
 [ -f "$AJ" ]      || { echo "找不到 android.jar，请设置 ANDROID_JAR（当前：$AJ）"; exit 1; }
-[ -f assets/index.html ] || { echo "缺少 assets/index.html，先执行：cp ../dist/index.html assets/index.html"; exit 1; }
+# v3.6.0 build24：APK 内置拆分版网页（assets/web/，贴图为 WebP 独立文件）——由应用内 127.0.0.1 本地服务器加载
+if [ -d ../dist/web ]; then rm -rf assets/web && cp -R ../dist/web assets/web; fi
+rm -f assets/index.html
+[ -f assets/web/index.html ] || { echo "缺少 assets/web/index.html：先在仓库根目录执行 python3 build.py"; exit 1; }
 
 rm -rf build && mkdir -p build/classes build/dex build/gen ../dist
 

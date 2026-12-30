@@ -156,7 +156,11 @@ function survFireRoot() {
   return SURV.fireRoot;
 }
 function survClearFires() {
-  for (const f of SURV.fires) if (f.mesh.parent) f.mesh.parent.remove(f.mesh);
+  for (const f of SURV.fires) {
+    if (f.mesh.parent) f.mesh.parent.remove(f.mesh);
+    // v3.6.0 build24 资源释放：火堆的几何体与材质是每堆新建的，移除时一并释放，避免反复生火攒显存
+    if (window.disposeObj3D) disposeObj3D(f.mesh, true);
+  }
   SURV.fires.length = 0;
 }
 function survPlaceFire() {

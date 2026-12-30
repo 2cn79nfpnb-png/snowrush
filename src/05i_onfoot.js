@@ -52,8 +52,11 @@ function footPlaceAt(x, z, yaw) {
 /* ---------------- 视觉：刀/剑 + 伞翼 ---------------- */
 function attachFootWeapons() {
   const r = P.model && P.model.rig; if (!r || !r.armR || !r.armR.hand) return;
-  if (FW.swordG && FW.swordG.parent === r.armR.hand) return;
-  if (FW.swordG && FW.swordG.parent) FW.swordG.parent.remove(FW.swordG);
+  // v3.6.0 build24 资源释放修复：重建人物模型后，把已有的剑/弓/鱼竿挂到新模型的手上（不再重复新建导致泄漏，也不再“换地图后弓和鱼竿消失”）
+  const hand = r.armR.hand;
+  for (const w of [FW.swordG, FW.bowG, FW.rodG]) { if (w && w.parent !== hand) hand.add(w); }
+  if (FW.swordG && FW.bowG && FW.rodG) { footRefreshWeaponScale(); return; }
+  if (FW.swordG) { /* 已有剑，只补建缺失的弓/鱼竿 */ } else {
   const g = new THREE.Group();
   const matBlade = new THREE.MeshStandardMaterial({ color: 0xe6eef6, roughness: 0.16, metalness: 0.95 });
   const matGold = new THREE.MeshStandardMaterial({ color: 0xd9b03c, roughness: 0.35, metalness: 0.8 });
@@ -64,8 +67,9 @@ function attachFootWeapons() {
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.1, 6), matGrip); grip.position.set(0, -0.14, 0.03);
   g.add(blade, tip, guard, grip);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  r.armR.hand.add(g);
+  hand.add(g);
   FW.swordG = g;
+  }
   // v3.4 木弓模型（弓背朝前，握把在原点）
   if (!FW.bowG) {
     const bg = new THREE.Group();
@@ -80,7 +84,7 @@ function attachFootWeapons() {
     bg.add(limb, str, grip2);
     bg.position.set(0, -0.16, 0.07); bg.visible = false;
     bg.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    r.armR.hand.add(bg);
+    hand.add(bg);
     FW.bowG = bg;
   }
   // v3.5 鱼竿模型（细竹竿，握把在原点，竿身沿 +Z 伸出 1.8m）
@@ -94,7 +98,7 @@ function attachFootWeapons() {
     gripR.rotation.x = Math.PI / 2; gripR.position.z = 0.02; rg.add(gripR);
     rg.position.set(0, -0.2, 0.05); rg.visible = false;
     rg.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    r.armR.hand.add(rg);
+    hand.add(rg);
     FW.rodG = rg;
   }
   footRefreshWeaponScale();
