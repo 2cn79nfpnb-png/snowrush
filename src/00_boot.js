@@ -189,6 +189,7 @@ const G = {
   maxFPS: 0,            // 0=不限
   fg: { on: false, mul: 2 },   // 帧生成：on 开关 / mul 2× 或 3×（两个真帧之间插几帧）
   showFPS: true,
+  anime: true,          // v3.9：动漫渲染（深度描边 + 赛璐璐色阶 + 暖亮冷暗调色）
   timeOfDay: 1,         // 0清晨 1正午 2黄昏 3极光夜
   weather: 1,           // 0晴 1小雪 2大雪
   soundOn: true,

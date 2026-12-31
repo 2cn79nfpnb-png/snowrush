@@ -537,6 +537,7 @@ async function boot() {
     if (fgs === '2' || fgs === '3') { G.fg.on = true; G.fg.mul = +fgs; }
   } catch (e) { }
   try { if (localStorage.getItem('snowrush_guard_v1') === '0') PERF.guard = false; } catch (e) { }
+  try { if (localStorage.getItem('snowrush_anime_v1') === '0') G.anime = false; } catch (e) { }
   if (G.quality === 'ink' && !G.maxFPS) { G.maxFPS = 60; G._inkCap = true; }
   try {
     setL(5, '正在准备渲染器…'); await _raf(); await _raf(); await _wait(20);

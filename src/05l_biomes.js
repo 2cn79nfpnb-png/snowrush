@@ -810,7 +810,7 @@ const GRASS_CARPET = { ready: false, root: null, chunks: [], cell: 20, grid: 3, 
 function _tuftGeo() {
   const blades = 6, verts = [], cols = [], idx = [];
   const rng = mulberry32(9917);
-  const C = [0.40, 0.60, 0.84, 0.84, 1.00];
+  const C = [0.52, 0.68, 0.86, 0.86, 1.00];   // v3.9 动漫渲染：根部别压太黑，叶尖更亮
   for (let b = 0; b < blades; b++) {
     const ang = (b / blades) * Math.PI + rng() * 0.7;
     const dx = Math.cos(ang), dz = Math.sin(ang);
@@ -867,7 +867,7 @@ function initGrassCarpet() {
     const c = new THREE.Color(); const rng = mulberry32(1234 + i * 17);
     for (let k = 0; k < perChunk; k++) {
       const v = 0.78 + rng() * 0.42, dry = rng() * rng() * 0.5;
-      c.setRGB((0.17 + rng() * 0.07 + dry * 0.14) * v, (0.40 + rng() * 0.13) * v, (0.10 + rng() * 0.05) * v);
+      c.setRGB((0.30 + rng() * 0.10 + dry * 0.18) * v, (0.56 + rng() * 0.16) * v, (0.13 + rng() * 0.06) * v);   // v3.9 动漫渲染：更亮更黄的向阳草地
       im.setColorAt(k, c);
     }
     if (im.instanceColor) im.instanceColor.needsUpdate = true;

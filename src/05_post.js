@@ -102,15 +102,19 @@ function initPost() {
       uExposure: { value: 1.0 }, uBloomStr: { value: 0.3 }, uSat: { value: 1.06 }, uContrast: { value: 1.04 },
       uVig: { value: 0.42 }, uGrain: { value: 0.028 }, uTime: { value: 0 }, uFxaa: { value: 0 },
       uTint: { value: new THREE.Vector3(1, 1, 1) },
+      uAnime: { value: 0 }, uNear: { value: 0.22 }, uFar: { value: 9000 }, uRes: { value: new THREE.Vector2(1, 1) }, tDepth: { value: null },
     },
     vertexShader: _POST_VS,
     fragmentShader: `
       precision highp float;
-      uniform sampler2D tScene, tBloom; uniform vec2 uTexel;
+      uniform sampler2D tScene, tBloom, tDepth; uniform vec2 uTexel;
       uniform float uExposure, uBloomStr, uSat, uContrast, uVig, uGrain, uTime, uFxaa;
+      uniform float uAnime, uNear, uFar; uniform vec2 uRes;
       uniform vec3 uTint;
       varying vec2 vUv;
       float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+      /* v3.9 动漫渲染：把深度缓冲还原成线性视距，用来找物体轮廓 */
+      float linZ(vec2 uv){ float z = texture2D(tDepth, uv).x; float ndc = z * 2.0 - 1.0; return (2.0 * uNear * uFar) / max(uFar + uNear - ndc * (uFar - uNear), 0.0001); }
       vec3 fetchFxaa(vec2 uv){
         vec3 cM = texture2D(tScene, uv).rgb;
         if (uFxaa < 0.5) return cM;
@@ -149,6 +153,32 @@ function initPost() {
         float l = luma(c);
         c = mix(vec3(l), c, uSat);
         c = (c - 0.5) * uContrast + 0.5;
+        /* ================= v3.9 动漫渲染：暖亮冷暗调色 + 赛璐璐色阶 + 深度描边 ================= */
+        if (uAnime > 0.5) {
+          float lm = clamp(luma(c), 0.0, 1.0);
+          // 亮部暖（阳光金）、暗部冷紫（动画里阴影从不是纯黑）
+          vec3 warm = c * vec3(1.08, 1.01, 0.92) + vec3(0.012, 0.008, 0.0);
+          vec3 cool = c * vec3(0.88, 0.94, 1.13) + vec3(0.020, 0.013, 0.046);
+          c = mix(cool, warm, smoothstep(0.16, 0.72, lm));
+          // 赛璐璐色阶：明度软量化成 6 阶（0.42 强度，不把渐变打碎）
+          float l2 = clamp(luma(c), 0.0, 1.0);
+          float lq = (floor(l2 * 6.0 + 0.5) + 0.5) / 6.0;
+          c *= mix(1.0, (lq + 0.035) / (l2 + 0.035), 0.42);
+          // 深度描边：1.25 px 邻域内视距突变处画墨线，只描 190 m 内
+          vec2 px = 1.0 / max(uRes, vec2(1.0));
+          float d0 = linZ(vUv);
+          float d1 = linZ(vUv + vec2(px.x * 1.25, 0.0));
+          float d2 = linZ(vUv - vec2(px.x * 1.25, 0.0));
+          float d3 = linZ(vUv + vec2(0.0, px.y * 1.25));
+          float d4 = linZ(vUv - vec2(0.0, px.y * 1.25));
+          // 中心差分：细草叶这种“左右两边都是远处”的孤立像素不算边，只描真正的物体轮廓
+          float gx = abs(d1 - d2), gy = abs(d3 - d4);
+          float rel = max(gx, gy) / max(d0, 0.35);
+          float nearFade = smoothstep(2.0, 4.0, d0);                 // 贴脸 2 m 内不描，免得糊一脸墨
+          float farFade = 1.0 - smoothstep(30.0, 80.0, d0);           // 远处交给主角壳描边，后处理不描（草叶不脏）
+          float edge = smoothstep(0.12, 0.28, rel) * nearFade * farFade;   // 阈值抬高：只描建筑/载具这种大块轮廓
+          c = mix(c, vec3(0.050, 0.040, 0.080), clamp(edge, 0.0, 1.0) * 0.75);
+        }
         vec2 q = vUv - 0.5;
         float vd = length(q * vec2(1.0, 0.82)) * 1.42;
         float vig = smoothstep(1.0, 0.36, vd);
@@ -273,6 +303,10 @@ function renderPost(scene, camera, time, dt, target) {
   u.uTime.value = (time || 0) % 100;
   u.uFxaa.value = POST.useFxaa ? 1 : 0;
   u.uTint.value.set(POST.grad.r, POST.grad.g, POST.grad.b);
+  u.tDepth.value = srt.depthTexture || null;
+  u.uAnime.value = ((typeof G === 'undefined' || G.anime !== false) && POST.depthOK && srt.depthTexture) ? 1 : 0;
+  if (camera) { u.uNear.value = camera.near; u.uFar.value = camera.far; }
+  u.uRes.value.set(POST.w, POST.h);
   r.setRenderTarget(outT);
   r.render(POST.quadScene, POST.quadCam);
 }

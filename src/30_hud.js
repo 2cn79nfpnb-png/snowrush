@@ -149,6 +149,7 @@ const HUD = {
       row.appendChild(wrap);
     };
     addGroup('画质', [['自动', 'auto'], ['4K', '4k'], ['2K', '2k'], ['1.5K', '15k'], ['流畅', 'low'], ['低配', 'lite'], ['墨水屏', 'ink']], () => G.quality, v => { G.quality = v; try { localStorage.setItem('snowrush_qual_v1', v); } catch (e) { } if (window.onQualityChanged) onQualityChanged(); try { HUD.buildOptRow(); } catch (e) { } });
+    addGroup('动漫渲染', [['开', true], ['关', false]], () => G.anime !== false, v => { G.anime = v; try { localStorage.setItem('snowrush_anime_v1', v ? '1' : '0'); } catch (e) { } });
     addGroup('帧率上限', [['不限', 0], ['240', 240], ['144', 144], ['120', 120], ['60', 60]], () => G.maxFPS, v => { G.maxFPS = v; });
     addGroup('帧生成', [['关', 0], ['2×', 2], ['3×', 3]], () => (G.fg.on ? G.fg.mul : 0), v => { window.setFrameGen(v); });
     addGroup('帧率显示', [['开', true], ['关', false]], () => G.showFPS, v => { G.showFPS = v; $id('fpsPanel').style.display = v ? '' : 'none'; });
@@ -288,6 +289,12 @@ const HUD = {
       b.addEventListener('click', () => { G.maxFPS = v; HUD.refreshPause(); HUD.buildOptRow(); });
       fpsRow.appendChild(b);
     });
+    [['🎨 动漫渲染：开', true], ['🎨 动漫渲染：关', false]].forEach(([txt, v]) => {
+      const b = document.createElement('button');
+      b.className = 'pBtn'; b.dataset.anime = v ? '1' : '0'; b.textContent = txt;
+      b.addEventListener('click', () => { G.anime = v; try { localStorage.setItem('snowrush_anime_v1', v ? '1' : '0'); } catch (e) { } HUD.refreshPause(); HUD.buildOptRow(); });
+      fpsRow.appendChild(b);
+    });
     [['🎞 帧生成：关', 0], ['🎞 帧生成 2×', 2], ['🎞 帧生成 3×', 3]].forEach(([txt, v]) => {
       const b = document.createElement('button');
       b.className = 'pBtn'; b.dataset.fg = String(v); b.textContent = txt;
@@ -363,6 +370,7 @@ const HUD = {
       if (b.dataset.fps !== undefined) b.classList.toggle('on', (b.dataset.fps === '1') === !!G.showFPS);
       if (b.dataset.fpslim !== undefined) b.classList.toggle('on', +b.dataset.fpslim === +G.maxFPS);
       if (b.dataset.fg !== undefined) b.classList.toggle('on', +b.dataset.fg === (G.fg.on ? G.fg.mul : 0));
+      if (b.dataset.anime !== undefined) b.classList.toggle('on', (b.dataset.anime === '1') === (G.anime !== false));
     });
     const best = G.best;
     const parts = [];

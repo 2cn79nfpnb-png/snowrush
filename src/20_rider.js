@@ -327,11 +327,32 @@ function poseRider(m, dt, st) {
   }
 }
 
+/* v3.9 动漫渲染：给主角模型套一层“反壳描边”（BackSide + 沿法线外扩，屏幕空间等宽墨线） */
+let _outlineMat = null;
+function addHullOutline(root, thick) {
+  if (!_outlineMat) {
+    _outlineMat = new THREE.ShaderMaterial({
+      uniforms: { uThick: { value: 0.0022 }, uColor: { value: new THREE.Color(0x15101e) } },
+      vertexShader: `uniform float uThick; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); mv.xyz += n * uThick * max(-mv.z, 0.5); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0); }`,
+      side: THREE.BackSide, depthWrite: true, fog: false,
+    });
+  }
+  const list = [];
+  root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.normal) list.push(o); });
+  for (const m of list) {
+    const sm = new THREE.Mesh(m.geometry, _outlineMat);
+    sm.frustumCulled = false; sm.castShadow = false; sm.receiveShadow = false; sm.userData.isOutline = true;
+    if (thick) { /* 按部件尺寸略调：太大件的墨线略细一点 */ }
+    m.add(sm);
+  }
+}
 function rebuildRiderModel(force) {
   if (!W.scene) return;
   if (!force && P.model && P.modelRide === G.ride && P.modelOutfit === G.outfit) return;
   if (P.model) W.scene.remove(P.model.root);
   const m = buildRiderModel(G.ride, G.outfit);
+  if (window.G && G.anime !== false && G.quality !== 'lite' && G.quality !== 'ink') { try { addHullOutline(m.root); } catch (e) { } }   // 低配/墨水屏不加壳，省绘制调用
   m.root.position.set(P.x, P.y, P.z);
   m.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   W.scene.add(m.root);

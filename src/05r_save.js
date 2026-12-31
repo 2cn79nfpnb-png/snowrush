@@ -6,7 +6,7 @@
  * ===================================================================== */
 const SAVE_VERSION = 2;
 const SAVE_KEY = 'snowrush_save_v2';
-const SAVE_V1_KEYS = ['snowrush_best_v1', 'snowrush_qual_v1', 'snowrush_fg_v1', 'snowrush_guard_v1', 'xtreme_mp_v1'];
+const SAVE_V1_KEYS = ['snowrush_best_v1', 'snowrush_qual_v1', 'snowrush_fg_v1', 'snowrush_guard_v1', 'xtreme_mp_v1', 'snowrush_anime_v1'];
 const SAVE = { last: '' };
 
 function saveRead() {
