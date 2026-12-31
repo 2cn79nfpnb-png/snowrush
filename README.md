@@ -67,6 +67,14 @@
 - **🏍 摩托车全地图可用 + 极速 250 km/h**：雪地摩托（`RIDES.moto`）、草原/森林/雪地的越野摩托（徒步拾取物）**极速统一硬顶 250 km/h = 69.5 m/s**（氮气 / 俯身 / 下坡都不突破，HUD 速度条按 250 满格）；雪地摩托不再被 `WORLD-30` 拦下，可以直接骑到衔接带边沿并**冲进草原 / 森林**——过界瞬间原地换成一辆越野摩托、**速度保留**继续飙（雪地摩托留在雪场边沿，回来还能骑）；徒步骑摩托 / 雪橇 / 自行车冲出边界时，**载具跟着一起跨进新生态**（挂进新地图的拾取物组，继续可见可骑），草原→森林→雪原一路骑过去。
 - 新增 `tools/v37_flight.mjs`（25 项：三图衔接带等高、滑翔伞提速 / 收伞俯冲 / 开伞充气 / 低空开伞摔、雪地落地转滑雪、草原森林落地转徒步、雪原→草原→森林跨图、跳伞收开伞与落地转滑雪）· `tools/v37_moto.mjs`（8 项：雪地摩托 / 越野摩托 250 km/h 硬顶、雪地摩托跨界换越野摩托、草原→森林→雪原摩托连续跨图）。
 
+**v3.8.0 自带更新（build26）**：
+- **🔄 应用内检查更新**：标题页暂停菜单新增「🔄 检查更新」按钮和当前版本号（`v3.8.0 · build26`）；启动约 2.6 秒后也会静默检查一次。发现新版本会在屏幕下方弹出醒目横幅「🆕 发现新版本 vX.Y.Z · 大小」。
+- **📲 安卓 APK 一键下载 + 调起安装**：点「立即更新」→ 后台把新 APK 下载到应用缓存（横幅实时显示下载百分比）→ 自动做 SHA-256 校验（和版本清单 `update/latest.json` 里的 `sha256` 对照，不一致会丢弃重下）→ 调起系统安装器覆盖安装（装好直接就是新版本，数据存档不丢）。首次安装需要允许「安装未知应用」：没开的话会自动跳到系统设置页，开完回来再点一次即可。下载/校验全部在系统层完成，不经过浏览器，也不占用游戏主线程。
+- **🌐 网页版一键刷新到新版**：网页版读取同源的 `update/latest.json` 对比 `versionCode`；有新版本时点「立即更新」会自动更新离线缓存（Service Worker）并刷新页面到新版本；离线单文件版（file://）不检查更新。
+- **📄 版本清单 `update/latest.json`**：记录最新 `versionCode / versionName / apkUrl / sha256 / size / notes`，由 `tools/make_latest.py` 在打完 APK 后自动生成（读 `apk/AndroidManifest.xml` 版本号 + 实算 APK 的 SHA-256 和字节数），随仓库提交并部署到 GitHub Pages 的 `/update/latest.json`。
+- 安卓壳新增 `apk/src/com/snowrush/game/UpdateManager.java`（检查 / 下载 / 校验 / 安装）与 `ApkProvider.java`（给系统安装器提供新包），`MainActivity` 的 JS 桥新增 `appVersion() / checkUpdate() / downloadUpdate()`；网页侧新增 `src/05s_update.js`（`UPD` 对象 + 暂停菜单版本区 + 更新横幅）。
+- 新增 `tools/make_latest.py` · `tools/v38_update.mjs`（网页端：模拟有新版本 → 出现新版提示/横幅；同版本 → 「已是最新」；下载进度回调渲染；`__onUpdateInfo/__onUpdateProgress` 安卓回调路径；版本号由构建注入校验）。
+
 **v3.5 钓鱼 + 营地过夜 + 生存目标 + 性能守护（build22）**：继续往「更好玩 + 不卡机器」两个方向加料。
 - **🎣 湖边钓鱼**：背包合成 **鱼竿**（2 木棍 + 2 纤维）→ 装备后站到草原 / 森林湖边，面向水面按 `C` / 🎣 **抛竿**（11 米内有水才行）；浮漂落水后等 2~5 秒，提示「🐟 咬钩了！」时 1.15 秒内**再按一次收竿**就能钓上来——鲤鱼 / 虹鳟 / 锦鲤 / 大草鱼（概率不同），每钓到一条算 40 分。没咬就收竿、走动了线会被扯回、错过咬钩鱼会跑掉。生鱼拿去火堆按 F 就能**烤成烤鱼**（+32 饱食 +4 生命），生吃腥（+8 饱食 -1 生命）。
 - **🌙 营地火堆**：生出来的火堆就是**营地**（重生点不再固定出生点；倒下后直接在营火旁醒来）。火堆旁按 `F`：有生肉 / 生鱼就一起烤熟；黄昏 / 夜晚（按 `T` 切时段，或暂停菜单切）会**睡到清晨**——体力回满、生命 +2 心、饱食 +15。火边照样缓慢回血。
@@ -206,9 +214,10 @@ python3 build.py            # 同时产出：dist/web/（拆分版：HTML/CSS/JS
 `apk/` 是一个极简 WebView 壳（原生 Java + `aapt`/`ecj`/`d8`/`zipalign`/`apksigner`，不依赖 Gradle）：
 
 ```bash
-cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.6.0 VERSION_CODE=24 ./build_apk.sh
+cd apk && ANDROID_HOME=/path/to/android-sdk VERSION_NAME=3.8.0 VERSION_CODE=26 ./build_apk.sh
 # 脚本会自动把 ../dist/web 拷成 assets/web（拆分版 + WebP 贴图），由应用内 127.0.0.1 本地服务器加载
-# 产物：dist/极限运动模拟器-XTREME-v3.6.0-build24.apk（约 3.1 MB）
+# 产物：dist/极限运动模拟器-XTREME-v3.8.0-build26.apk（约 3.2 MB）
+# 打完 APK 后在仓库根执行 python3 tools/make_latest.py 生成/刷新 update/latest.json（再跑一次 python3 build.py 同步到 dist/web）
 ```
 
 **装不上 / 提示「与现有软件包冲突」**：安卓只允许同一签名的 APK 覆盖安装。v3.0~v3.2.0（build15~17）误用了新生成的签名，和手机里旧版「雪境狂飙」`com.snowrush.game`（build1~14，含墨水屏用户装的 v2.x）对不上。**v3.2.1 build18 已改回旧版的原始签名**（证书 `F3:54:A8:…:83:3E`，存放在 `apk/signing/debug.keystore` 固定下来），所以旧版用户直接装 `v3.2.2-build19.apk` 就能覆盖升级、存档/设置不丢，不用卸载。

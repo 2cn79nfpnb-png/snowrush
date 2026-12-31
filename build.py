@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# XTREME 构建脚本 v3.7.0（build25）：拆分构建 + 单文件构建
+# XTREME 构建脚本 v3.8.0（build26）：拆分构建 + 单文件构建
 #   默认输出（拆分版，给 GitHub Pages / 安卓壳内置 127.0.0.1 服务器 / PWA 用）：
 #     dist/web/index.html            ~10 KB（HTML + 外链 css/js/manifest/sw 注册）
 #     dist/web/app/styles.css        ~34 KB
@@ -67,7 +67,7 @@ if os.path.exists(icon_master):
 
 # ---- 拼游戏代码 ----
 parts = []
-for f in ['00_boot.js', '05_post.js', '05f_framegen.js', '08_tex.js', '10_world.js', '20_rider.js', '25_physics.js', '35_sports.js', '05h_freefly.js', '05l_biomes.js', '05i_onfoot.js', '05m_hunt.js', '05n_survival.js', '05o_fishing.js', '05p_goals.js', '05q_armtune.js', '05r_save.js', '05j_skydive.js', '05k_mp.js', '30_hud.js', '40_main.js']:
+for f in ['00_boot.js', '05_post.js', '05f_framegen.js', '08_tex.js', '10_world.js', '20_rider.js', '25_physics.js', '35_sports.js', '05h_freefly.js', '05l_biomes.js', '05i_onfoot.js', '05m_hunt.js', '05n_survival.js', '05o_fishing.js', '05p_goals.js', '05q_armtune.js', '05r_save.js', '05j_skydive.js', '05k_mp.js', '05s_update.js', '30_hud.js', '40_main.js']:
     p = os.path.join(src, f)
     if f == '25_physics.js' and not os.path.exists(p):
         continue
@@ -86,6 +86,14 @@ decl_single = '\n'.join(decl_single_lines)
 
 game_split = '\n;\n'.join(parts[:1] + [decl_split] + parts[1:])
 game_single = '\n;\n'.join(parts[:1] + [decl_single] + parts[1:])
+# v3.8：把构建版本号注入自带更新模块
+game_split = game_split.replace('__APP_VER_NAME__', VERNAME).replace('__APP_VER_CODE__', VERCODE)
+game_single = game_single.replace('__APP_VER_NAME__', VERNAME).replace('__APP_VER_CODE__', VERCODE)
+# v3.8：把最新的更新清单同步进站点目录（仓库根 update/latest.json → dist/web/update/latest.json）
+_latest = os.path.join(root, 'update', 'latest.json')
+os.makedirs(os.path.join(web, 'update'), exist_ok=True)
+if os.path.exists(_latest):
+    shutil.copyfile(_latest, os.path.join(web, 'update', 'latest.json'))
 
 # ---- 拆分 HTML：抽 CSS、换成外链脚本 ----
 m = re.search(r'<style>\n?(.*?)\n?</style>', tpl, re.S)

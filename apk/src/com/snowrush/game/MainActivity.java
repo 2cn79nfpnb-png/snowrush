@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     private ServerSocket httpSrv;
     private ExecutorService httpPool;
     private int httpPort = 0;
+    private UpdateManager updater;   // v3.8：自带更新（检查新版本 / 下载新安装包 / 调起安装）
     private static final String LOCAL_ORIGIN_PREFIX = "http://127.0.0.1:";
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -91,6 +92,8 @@ public class MainActivity extends Activity {
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         // v3.6：把 ARM 芯片 / 手机信息（SoC、核心数、内存、低内存标记、刷新率、ABI）交给页面做专版优化
+        // v3.8：同一桥上加自带更新接口（appVersion / checkUpdate / downloadUpdate）
+        updater = new UpdateManager(this, web);
         web.addJavascriptInterface(new DeviceBridge(), "SnowRushNative");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -219,8 +222,17 @@ public class MainActivity extends Activity {
         } catch (Exception e) { }
     }
 
-    /* 给页面 JS 读的设备信息（只读、不含隐私） */
+    /* 给页面 JS 读的设备信息（只读、不含隐私）+ 自带更新接口 */
     public class DeviceBridge {
+        @JavascriptInterface
+        public String appVersion() { return updater == null ? "{}" : updater.versionInfo(); }
+
+        @JavascriptInterface
+        public void checkUpdate() { if (updater != null) updater.check(); }
+
+        @JavascriptInterface
+        public void downloadUpdate() { if (updater != null) updater.downloadAndInstall(); }
+
         @JavascriptInterface
         public String deviceInfo() {
             try {

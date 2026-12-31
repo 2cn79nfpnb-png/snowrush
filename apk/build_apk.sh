@@ -12,8 +12,8 @@ cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/home/user/android-sdk}}"
 BT="${ANDROID_BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
 AJ="${ANDROID_JAR:-$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)}"
-VERNAME="${VERSION_NAME:-3.6.0}"
-VERCODE="${VERSION_CODE:-24}"
+VERNAME="${VERSION_NAME:-3.8.0}"
+VERCODE="${VERSION_CODE:-26}"
 APP_PKG="${APP_PKG:-com.snowrush.game}"
 APP_LABEL="${APP_LABEL:-极限运动模拟器}"
 OUT_SUFFIX="${OUT_SUFFIX:-}"
@@ -23,6 +23,7 @@ OUT="../dist/极限运动模拟器-XTREME-v${VERNAME}-build${VERCODE}${OUT_SUFFI
 [ -f "$AJ" ]      || { echo "找不到 android.jar，请设置 ANDROID_JAR（当前：$AJ）"; exit 1; }
 # v3.6.0 build24：APK 内置拆分版网页（assets/web/，贴图为 WebP 独立文件）——由应用内 127.0.0.1 本地服务器加载
 if [ -d ../dist/web ]; then rm -rf assets/web && cp -R ../dist/web assets/web; fi
+rm -rf assets/web/update   # 更新清单走网络拉取，不打进 APK
 rm -f assets/index.html
 [ -f assets/web/index.html ] || { echo "缺少 assets/web/index.html：先在仓库根目录执行 python3 build.py"; exit 1; }
 
@@ -31,7 +32,7 @@ rm -rf build && mkdir -p build/classes build/dex build/gen ../dist
 # 0) 按需改写清单（换包名 / 应用名，Activity 始终指向 com.snowrush.game.MainActivity）
 cp AndroidManifest.xml build/AndroidManifest.xml
 if [ "$APP_PKG" != "com.snowrush.game" ]; then
-  sed -i "s/package=\"com.snowrush.game\"/package=\"${APP_PKG}\"/; s/android:name=\"\.MainActivity\"/android:name=\"com.snowrush.game.MainActivity\"/" build/AndroidManifest.xml
+  sed -i "s/package=\"com.snowrush.game\"/package=\"${APP_PKG}\"/; s/android:name=\"\.MainActivity\"/android:name=\"com.snowrush.game.MainActivity\"/; s/android:authorities=\"com.snowrush.game.updater\"/android:authorities=\"${APP_PKG}.updater\"/" build/AndroidManifest.xml
 fi
 if [ "$APP_LABEL" != "极限运动模拟器" ]; then
   sed -i "s/android:label=\"极限运动模拟器\"/android:label=\"${APP_LABEL}\"/" build/AndroidManifest.xml
@@ -42,9 +43,9 @@ fi
 
 # 2) 编译 Java（优先 javac，没有就用 apk/tools/ecj.jar）
 if command -v javac >/dev/null 2>&1; then
-  javac -encoding UTF-8 -nowarn -cp "$AJ" -d build/classes src/com/snowrush/game/MainActivity.java
+  javac -encoding UTF-8 -nowarn -cp "$AJ" -d build/classes src/com/snowrush/game/*.java
 elif [ -f tools/ecj.jar ]; then
-  java -jar tools/ecj.jar -source 8 -target 8 -encoding UTF-8 -nowarn -cp "$AJ" -d build/classes src/com/snowrush/game/MainActivity.java
+  java -jar tools/ecj.jar -source 8 -target 8 -encoding UTF-8 -nowarn -cp "$AJ" -d build/classes src/com/snowrush/game/*.java
 else
   echo "需要 JDK（javac）或 apk/tools/ecj.jar 之一来编译 Java"; exit 1
 fi

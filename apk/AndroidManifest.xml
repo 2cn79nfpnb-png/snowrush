@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.snowrush.game"
-    android:versionCode="25"
-    android:versionName="3.7.0">
+    android:versionCode="26"
+    android:versionName="3.8.0">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="30" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <application
         android:label="极限运动模拟器"
@@ -26,5 +27,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <provider
+            android:name="com.snowrush.game.ApkProvider"
+            android:authorities="com.snowrush.game.updater"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
