@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     private ExecutorService httpPool;
     private int httpPort = 0;
     private UpdateManager updater;   // v3.8：自带更新（检查新版本 / 下载新安装包 / 调起安装）
+    private RoomServer roomSrv;      // v3.8.2：安卓端直接当联机房间服务器（手机自带 IP，别人连手机）
     private static final String LOCAL_ORIGIN_PREFIX = "http://127.0.0.1:";
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -95,6 +96,7 @@ public class MainActivity extends Activity {
         // v3.8：同一桥上加自带更新接口（appVersion / checkUpdate / downloadUpdate）
         updater = new UpdateManager(this, web);
         web.addJavascriptInterface(new DeviceBridge(), "SnowRushNative");
+        web.addJavascriptInterface(new HostBridge(), "XtremeHost");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -272,6 +274,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    /* v3.8.2：安卓端「本机架设房间」桥 —— 页面调 hostStart(8787) 在手机上开房间服务器，返回可分享的地址列表 */
+    public class HostBridge {
+        @JavascriptInterface
+        public String hostStart(int wantPort) {
+            try {
+                if (roomSrv == null) roomSrv = new RoomServer(false);
+                int p = roomSrv.start(wantPort > 0 ? wantPort : RoomServer.DEFAULT_PORT);
+                JSONObject o = new JSONObject();
+                o.put("ok", true);
+                o.put("running", true);
+                o.put("port", p);
+                o.put("addrs", new JSONArray(RoomServer.addrsJson(p)));
+                return o.toString();
+            } catch (Throwable t) {
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("ok", false);
+                    o.put("err", t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
+                    return o.toString();
+                } catch (Throwable ig) { return "{\"ok\":false,\"err\":\"start failed\"}"; }
+            }
+        }
+
+        @JavascriptInterface
+        public String hostStop() {
+            try { if (roomSrv != null) roomSrv.stop(); } catch (Throwable t) { }
+            return "{\"ok\":true,\"running\":false}";
+        }
+
+        @JavascriptInterface
+        public String hostStatus() {
+            try {
+                JSONObject o = new JSONObject();
+                boolean run = roomSrv != null && roomSrv.isRunning();
+                o.put("ok", true);
+                o.put("running", run);
+                int p = run ? roomSrv.port() : RoomServer.DEFAULT_PORT;
+                o.put("port", p);
+                o.put("addrs", new JSONArray(run ? RoomServer.addrsJson(p) : "[]"));
+                return o.toString();
+            } catch (Throwable t) { return "{\"ok\":false}"; }
+        }
+    }
+
     private void hideSystemUI() {
         View d = getWindow().getDecorView();
         d.setSystemUiVisibility(
@@ -308,6 +354,7 @@ public class MainActivity extends Activity {
             web.destroy();
             web = null;
         }
+        try { if (roomSrv != null) roomSrv.stop(); } catch (Exception e) { }
         try { if (httpSrv != null) httpSrv.close(); } catch (Exception e) { }
         if (httpPool != null) httpPool.shutdownNow();
         super.onDestroy();

@@ -1,12 +1,12 @@
 {
-  "versionCode": 27,
-  "versionName": "3.8.1",
-  "apkUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.8.1/XTREME-v3.8.1-build27.apk",
-  "apkAltUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.8.1/XTREME-v3.8.1-build27-alt.apk",
-  "sha256": "63da80337589eba654a830e8bb8837f0f1211d604315688129815a3fcb867df4",
-  "size": 3106623,
-  "notes": "自带更新：暂停菜单「检查更新」可检测新版本并下载安装新包；网页版发现新版本可一键刷新。",
+  "versionCode": 28,
+  "versionName": "3.8.2",
+  "apkUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.8.2/XTREME-v3.8.2-build28.apk",
+  "apkAltUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.8.2/XTREME-v3.8.2-build28-alt.apk",
+  "sha256": "939704a9e7dfe2ea92f0d39d66a27a3711f6caf1f8b710f5957d8db8db2b1fc1",
+  "size": 3118911,
+  "notes": "安卓端可直接当联机服务器（标题页「本机架设房间」一键开服）；其余同 v3.8.1",
   "pageUrl": "https://2cn79nfpnb-png.github.io/snowrush/",
-  "sha256Alt": "fc5f5c773d819f0c2e33295e81c7f65a57c0699d39cc174d0e2e23a17be1d9a2",
-  "sizeAlt": 3106623
+  "sha256Alt": "5d31b01dc10a784715f842087087797eee6e8f06709c17d728fc53bf4effe74d",
+  "sizeAlt": 3118911
 }

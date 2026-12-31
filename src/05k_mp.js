@@ -242,6 +242,49 @@ function mpUpdatePeers(dt) {
   }
 }
 
+/* ---------------- v3.8.2：安卓端「本机架设房间」——手机直接当服务器 ----------------
+ * MainActivity 注入了 window.XtremeHost 桥（hostStart/hostStop/hostStatus），
+ * 里面跑的是同一套协议的 Java 版房间服务器（apk/src/.../RoomServer.java），端口 8787。
+ * 手机自己用 127.0.0.1:8787 连本机；别人填手机上显示的 Wi‑Fi / 热点 / IPv6 地址。 */
+function mpHostBridge() { return (window.XtremeHost && typeof window.XtremeHost.hostStart === 'function') ? window.XtremeHost : null; }
+function mpHostKindLabel(k) {
+  return ({ wifi: '同一 Wi‑Fi 的朋友填', hotspot: '连你手机热点的朋友填', lan: '局域网的朋友填', v6: 'IPv6 外网填（路由器需放行入站）', cell6: '流量 IPv6 外网填（部分运营商屏蔽入站）', cell4: '流量内网地址（一般连不上）' })[k] || '朋友填';
+}
+function mpHostRender(res, roomCode) {
+  const box = document.getElementById('mpHostInfo'); if (!box) return;
+  const hb = document.getElementById('mpHost'), hs = document.getElementById('mpHostStop');
+  if (hb) hb.classList.add('hidden'); if (hs) hs.classList.remove('hidden');
+  const addrs = (res && res.addrs) || [];
+  let h = '<div style="color:#ffe9a8">📡 本机服务器运行中 · 端口 ' + (res.port || 8787) + (roomCode ? ' · 房间码 <b>' + roomCode + '</b>' : '') + '</div>';
+  if (!addrs.length) h += '<div>没找到可用地址：先连上 Wi‑Fi 或开热点，再让朋友连同一网络</div>';
+  for (const a of addrs) h += '<div>' + mpHostKindLabel(a.kind) + '：<b>' + a.url + '</b></div>';
+  h += '<div>朋友在「联机房间」填上面任一地址 + 房间码 → 点「加入房间」；你自己已自动连本机</div>';
+  box.innerHTML = h; box.classList.remove('hidden');
+}
+function mpHostStart() {
+  const $ = id => document.getElementById(id);
+  const br = mpHostBridge();
+  if (!br) { mpSetStatus('只有安卓 App 能本机架设（手机当服务器）；电脑 / 网页版请在电脑上运行 node server/room-server.mjs', '#ffcf6b'); return; }
+  let res = null;
+  try { res = JSON.parse(br.hostStart(8787) || '{}'); } catch (e) { res = null; }
+  if (!res || !res.ok) { mpSetStatus('本机服务器启动失败：' + ((res && res.err) || '未知错误'), '#ff8f6b'); return; }
+  const name = ($('mpName') && $('mpName').value || '').trim();
+  const typed = ($('mpRoom') && $('mpRoom').value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const code = typed || mpCode();
+  if ($('mpRoom')) $('mpRoom').value = code;
+  if ($('mpAddr')) $('mpAddr').value = '127.0.0.1:' + res.port;
+  mpHostRender(res, code);
+  mpConnect('127.0.0.1:' + res.port, code, name);
+}
+function mpHostStop() {
+  const br = mpHostBridge();
+  try { if (br && typeof br.hostStop === 'function') br.hostStop(); } catch (e) { }
+  const box = document.getElementById('mpHostInfo'); if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+  const hb = document.getElementById('mpHost'), hs = document.getElementById('mpHostStop');
+  if (hs) hs.classList.add('hidden'); if (hb) hb.classList.remove('hidden');
+  mpDisconnect('已停止本机服务器');
+}
+
 function mpInitUI() {
   const $ = id => document.getElementById(id);
   try { const s = JSON.parse(localStorage.getItem('xtreme_mp_v1') || '{}'); if ($('mpAddr') && s.addr) $('mpAddr').value = s.addr; if ($('mpName') && s.name) $('mpName').value = s.name; } catch (e) { }
@@ -257,6 +300,13 @@ function mpInitUI() {
     mpConnect(addr, room, name);
   });
   if ($('mpLeave')) $('mpLeave').addEventListener('click', () => mpDisconnect('已断开连接'));
+  if ($('mpHost')) $('mpHost').addEventListener('click', mpHostStart);
+  if ($('mpHostStop')) $('mpHostStop').addEventListener('click', mpHostStop);
+  // v3.8.2：安卓端如果本机服务器还在跑（页面重载 / 暂停返回），把地址列表恢复出来
+  const br = mpHostBridge();
+  if (br && typeof br.hostStatus === 'function') {
+    try { const st = JSON.parse(br.hostStatus() || '{}'); if (st && st.ok && st.running) mpHostRender(st, ''); } catch (e) { }
+  } else if ($('mpHost')) { $('mpHost').title = '只有安卓 App 支持「手机当服务器」'; }
   mpUpdateChip();
 }
 
@@ -266,4 +316,6 @@ window.mpDisconnect = mpDisconnect;
 window.mpParseAddr = mpParseAddr;
 window.updateMP = updateMP;
 window.mpInitUI = mpInitUI;
+window.mpHostStart = mpHostStart;
+window.mpHostStop = mpHostStop;
 window.mpUpdateChip = mpUpdateChip;

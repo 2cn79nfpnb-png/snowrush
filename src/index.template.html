@@ -393,6 +393,9 @@ body.pgmode #altTxt{display:block!important}
 .mpRow button{height:34px;padding:0 14px;border-radius:10px;font-size:12.5px;font-weight:800;background:rgba(255,255,255,.085);border:1.5px solid rgba(255,255,255,.2);color:#eaf3ff}
 #mpCreate{background:linear-gradient(180deg,#5ad1ff,#2f8fd8)!important;color:#04121f!important;border-color:#bfe9ff!important}
 #mpStatus{margin-top:5px;font-size:11.5px;color:#9be6ff;text-align:center;max-width:min(780px,92vw)}
+#mpHost{background:linear-gradient(180deg,#7dffb0,#2bb673)!important;color:#03210f!important;border-color:#c9ffe0!important}
+#mpHostInfo{margin-top:6px;font-size:11.5px;color:#cfe9ff;text-align:center;line-height:1.65;max-width:min(780px,92vw);word-break:break-all}
+#mpHostInfo b{color:#ffe9a8}
 .pTelLab{display:flex;align-items:center;font-size:12px;font-weight:900;color:#ffd23f;letter-spacing:.08em;padding:2px 2px 0;width:100%;margin-top:4px}
 #mpChip{display:none;background:rgba(20,80,120,.6);border-color:#5ad1ff;color:#c8f0ff}
 html.ink #bagPanel .bagCard,html.ink #mpPanel .mpRow input{background:#fff!important;color:#000!important;border:2px solid #000!important}
@@ -408,7 +411,7 @@ html.ink #bagPanel *,html.ink #mpPanel *{color:#000!important;-webkit-text-fill-
   <div class="lEn">XTREME SPORTS SIMULATOR</div>
   <div id="loaderBar"><div id="loaderFill"></div></div>
   <div id="loaderTxt">正在唤醒雪山…</div>
-  <div id="loaderTip">v3.8.1 极限运动模拟器（build27）：全器具随时下车（雪地摩托 / 双板 / 单板 / 雪橇 / 滑板 / 雪圈 / 雪地摩托 / 徒步里的越野摩托、吉普、ATV、自行车、滑翔机 全部按 F 或黄色按钮直接下车 → 切雪山徒步，器具留在脚边 / 原地，走近按 F 再穿上再骑上；修掉骑雪地摩托在缆车站台按 F 被吊上缆车下不来的问题）· 自带更新（暂停菜单「检查更新」→ 一键下载新包并安装；网页版一键刷新）· 滑翔伞 / 跳伞手动收伞俯冲再开伞 · 雪原↔草原↔森林三图等高衔接无缝穿图 · 滑翔伞提速 · 摩托 250 km/h · ARM &amp; 手机专版优化 · 钓鱼 · 营地 · 生存目标 · 草原生存 · 木弓射箭狩猎 · 越野车 · 飞行</div>
+  <div id="loaderTip">v3.8.2 极限运动模拟器（build28）：安卓 App 直接当联机房间服务器——标题页「📱 本机架设房间」一键在手机上开服，谁跟你在同一 Wi‑Fi / 连你热点 / 能访问你 IPv6 的，填手机地址 + 房间码就能进；手机自己自动连本机；剩余：全器具随时下车 · 自带更新 · 滑翔伞收伞俯冲再开伞 · 雪原↔草原↔森林无缝穿图 · 摩托 250 km/h · ARM &amp; 手机专版优化 · 钓鱼 · 营地 · 生存目标 · 草原生存 · 木弓射箭狩猎 · 越野车 · 飞行</div>
 </div>
 
 <!-- ================= HUD ================= -->
@@ -524,6 +527,11 @@ html.ink #bagPanel *,html.ink #mpPanel *{color:#000!important;-webkit-text-fill-
       <button id="mpJoin" class="pe">加入房间</button>
       <button id="mpLeave" class="pe">断开</button>
     </div>
+    <div class="mpRow" style="margin-top:6px">
+      <button id="mpHost" class="pe">📱 本机架设房间（手机当服务器）</button>
+      <button id="mpHostStop" class="pe hidden">停止本机服务器</button>
+    </div>
+    <div id="mpHostInfo" class="hidden"></div>
     <div id="mpStatus">未联机 · 填服务器地址后点「创建房间」自动生成房间码；朋友填同一地址 + 房间码点「加入房间」</div>
   </div>
   <div class="sGo">
