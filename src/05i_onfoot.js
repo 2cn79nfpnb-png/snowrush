@@ -140,8 +140,21 @@ function nearestFootItem(maxD) {
   }
   return best;
 }
-function footItemActionLabel(it) { return it.kind === 'ride' ? `骑上${it.name}` : `拾取${it.name}`; }
+function footItemActionLabel(it) {
+  if (it.snowRide) return `穿上${it.name}`;
+  return it.kind === 'ride' ? `骑上${it.name}` : `拾取${it.name}`;
+}
 function useFootItem(it) {
+  // v3.8.1：雪域脱下来的雪具 / 载具 → 按 F 重新穿上，切回雪山滑雪
+  if (it.snowRide) {
+    if (it.mesh && it.mesh.parent) it.mesh.parent.remove(it.mesh);
+    it.taken = true;
+    const lst = footItems(); const k = lst.indexOf(it); if (k >= 0) lst.splice(k, 1);
+    if (window.enterSnowRide) enterSnowRide(it.ride, it.x, it.z, it.yaw);
+    if (window.HUD) HUD.toast(`⛷ 重新穿上${it.ic}${it.name}！F 可随时再脱下来`, '#ffd23f');
+    if (window.sfxDing) sfxDing(720, 0.25);
+    return;
+  }
   if (it.kind === 'ride') {
     FW.mount = { type: it.ride, item: it, spd: it.type === 'glider' ? 14 : 0, air: false, vy: 0, visPitch: 0, visRoll: 0, wheels: null };
     FW.state = 'mount';
@@ -173,7 +186,14 @@ function footInteract() {
   if (FW.state === 'climb') { FW.state = 'air'; FW.airT = 0.1; FW.vy = 4.6; FW.gSpd = -3.5; FW.tree = null; return; }
   if (FW.state !== 'ground') return;
   const it = nearestFootItem(3.6);
+  // v3.8.1：雪山徒步时走近停着的雪地摩托 → 再骑上去（离得比脚边拾取物更近时优先摩托）
+  const smf = window.nearSnowmobileFoot && nearSnowmobileFoot();
+  if (it && smf && W.snowmobile) {
+    const di = Math.hypot(it.x - P.x, it.z - P.z), ds = Math.hypot(W.snowmobile.x - P.x, W.snowmobile.z - P.z);
+    if (ds < di) { if (window.mountSnowmobileFromFoot) mountSnowmobileFromFoot(); return; }
+  }
   if (it) { useFootItem(it); return; }
+  if (smf) { if (window.mountSnowmobileFromFoot) mountSnowmobileFromFoot(); return; }
   // v3.4 火堆烹饪 + v3.5 营地（重生点 / 睡到清晨）
   const fire = window.survNearFire ? survNearFire(3.4) : null;
   if (fire && window.SURV) {
@@ -290,10 +310,19 @@ function startClimb(t) {
 }
 function footDismount(keepToast) {
   const mt = FW.mount; if (!mt) return;
-  mt.item.mesh.position.set(P.x, terrainH(P.x, P.z) + (mt.type === 'sled' ? 0.02 : 0), P.z);
+  const gy = terrainH(P.x, P.z);
+  mt.item.mesh.position.set(P.x, gy + (mt.type === 'sled' ? 0.02 : 0), P.z);
   mt.item.mesh.rotation.set(0, P.yaw, 0);
-  FW.mount = null; FW.state = 'ground'; FW.gSpd = 0; FW.vy = 0; P.grounded = true;
-  P.y = terrainH(P.x, P.z);
+  FW.mount = null; FW.gSpd = 0; FW.vy = 0;
+  // v3.8.1：玩家主动按 F 下车且车还在半空 → 直接跳车（不瞬移回地面，保持高度自由落体）；
+  //          自动下车（入水 / 跨图 / 坠毁，keepToast === false）保持原来的落地处理
+  const spd = Math.abs(mt.spd || 0);
+  if (keepToast !== false && (mt.air || P.y - gy > 1.8) && mt.type !== 'glider') {
+    FW.state = 'air'; FW.airT = 0.05; P.grounded = false; FW.gSpd = Math.min(spd * 0.55, 34);
+    P.vx = Math.sin(P.yaw) * FW.gSpd; P.vz = Math.cos(P.yaw) * FW.gSpd;
+  } else {
+    FW.state = 'ground'; P.grounded = true; P.y = gy;
+  }
   if (keepToast !== false) HUD.toast(`⤵ 已下车：${mt.item.name} 留在原地（载具不能带走）`, '#ffd23f');
 }
 
@@ -848,10 +877,15 @@ function footPrompt() {
     prHtml = t ? '🏊 游泳中 · 摇杆游动 · ⬆ 下潜 · 游到浅滩上岸' : '🏊 游泳中 · <b>W</b>游动 · <b>S</b>后退 · <b>空格</b>下潜 · 游到浅滩上岸';
   } else if (st === 'ground' || st === 'air') {
     const it = nearestFootItem(3.6);
-    if (it) {
+    const smf = st === 'ground' && window.nearSnowmobileFoot && nearSnowmobileFoot();
+    const smNear = !!(it && smf && W.snowmobile && Math.hypot(W.snowmobile.x - P.x, W.snowmobile.z - P.z) < Math.hypot(it.x - P.x, it.z - P.z));
+    if (it && !smNear) {
       const act = footItemActionLabel(it);
       prHtml = t ? `${it.ic} 点黄色按钮 <b>${act}</b>` : `${it.ic} 按 <b>F</b> ${act}`;
       inter = 'item'; interTxt = `${it.ic} ${act}`;
+    } else if (smf) {
+      prHtml = t ? '🏍 点黄色按钮 骑上停在这儿的 <b>雪地摩托</b>' : '🏍 按 <b>F</b> 骑上停在这儿的 <b>雪地摩托</b>';
+      inter = 'snowmoto'; interTxt = '🏍 骑摩托';
     } else if (st === 'ground') {
       const fp = FW.weapon === 'rod' && window.fishPrompt ? fishPrompt() : '';
       const fire = window.survNearFire ? survNearFire(3.4) : null;

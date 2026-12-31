@@ -30,8 +30,9 @@ await pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domconte
 // 1) 版本号构建注入 + 暂停菜单版本区
 await pg.waitForFunction(() => window.UPD && window.APP_VERSION, null, { timeout: 120000 });
 const v = await pg.evaluate(() => ({ av: { ...APP_VERSION }, verTxt: document.getElementById('verTxt').textContent, hasUpdBox: !!document.getElementById('updBox'), hasBtn: !!document.getElementById('btnUpdate'), updState: document.getElementById('updState').textContent }));
-ok('版本号注入 3.8.0 / 26', v.av.name === '3.8.0' && v.av.code === 26, v.av);
-ok('暂停菜单版本区存在并显示当前版本', v.hasUpdBox && v.hasBtn && /v3\.8\.0/.test(v.verTxt) && /26/.test(v.verTxt), v);
+const CUR = v.av;
+ok('版本号由构建注入（name/code 与构建一致）', /^\d+\.\d+\.\d+$/.test(CUR.name) && CUR.code >= 26, CUR);
+ok('暂停菜单版本区存在并显示当前版本', v.hasUpdBox && v.hasBtn && v.verTxt.indexOf('v' + CUR.name) >= 0 && v.verTxt.indexOf(String(CUR.code)) >= 0, v);
 
 // 2) 自动检查：启动约 2.6s 后静默检查，mock 999 应发现新版本并弹横幅
 await pg.waitForFunction(() => UPD._st === 'found', null, { timeout: 30000 }).catch(() => { });
@@ -41,14 +42,14 @@ ok('发现新版显示横幅与按钮', auto.ban === 'flex' && /v9\.9\.9/.test(a
 ok('暂停菜单状态显示有新版本', /有新版本/.test(auto.state) && /v9\.9\.9/.test(auto.state), auto);
 
 // 3) 同版本 → 已是最新
-mock = { versionCode: 26, versionName: '3.8.0', size: 3200000 };
+mock = { versionCode: CUR.code, versionName: CUR.name, size: 3200000 };
 await pg.evaluate(() => { UPD.check(false); });
 await pg.waitForFunction(() => UPD._st === 'latest', null, { timeout: 15000 }).catch(() => { });
 const lat = await pg.evaluate(() => ({ st: UPD._st, ban: document.getElementById('updBanner').style.display, state: document.getElementById('updState').textContent, btn: document.getElementById('btnUpdate').textContent }));
 ok('同版本 → 已是最新', lat.st === 'latest' && lat.state === '已是最新' && lat.ban === 'none' && /检查更新/.test(lat.btn), lat);
 
-// 4) 旧版本清单（25）→ 已是最新
-mock = { versionCode: 25, versionName: '3.7.0' };
+// 4) 旧版本清单（当前版本号 - 1）→ 已是最新
+mock = { versionCode: CUR.code - 1, versionName: '0.0.1' };
 await pg.evaluate(() => { UPD.check(false); });
 await pg.waitForFunction(() => UPD._st === 'latest', null, { timeout: 15000 }).catch(() => { });
 ok('旧版本清单不提示更新', await pg.evaluate(() => UPD._st === 'latest' && UPD._info.hasUpdate === false));
@@ -101,7 +102,7 @@ const n6 = await pg.evaluate(() => ({ st: UPD._st, calls: window.__calls || [] }
 ok('原生桥 check 调度', n6.st === 'checking' && n6.calls.includes('check'), n6);
 
 // 9) 已下载完成后的状态按钮禁用/恢复在 reset 后检查一次
-await pg.evaluate(() => { window.__onUpdateInfo(JSON.stringify({ ok: true, hasUpdate: false, versionCode: 26, versionName: '3.8.0' })); });
+await pg.evaluate(vc => { window.__onUpdateInfo(JSON.stringify({ ok: true, hasUpdate: false, versionCode: vc.code, versionName: vc.name })); }, CUR);
 const n7 = await pg.evaluate(() => ({ st: UPD._st, btnDis: document.getElementById('btnUpdate').disabled, btn: document.getElementById('btnUpdate').textContent }));
 ok('无更新回调恢复按钮可用', n7.st === 'latest' && n7.btnDis === false && /检查更新/.test(n7.btn), n7);
 

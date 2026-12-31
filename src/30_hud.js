@@ -636,12 +636,21 @@ const HUD = {
     let prHtml = '', inter = '', interTxt = '';
     if (P.lift) {
       prHtml = touch ? `🚡 正在乘坐 <b>${P.lift.name}</b> · 点 <b>⬆</b> 可随时跳下` : `🚡 正在乘坐 <b>${P.lift.name}</b> · 按 <b>空格</b> 可随时跳下`;
+    } else if (G.sport === 'snow' && G.ride === 'moto') {
+      // v3.8.1：骑着雪地摩托随时可以下车（哪怕正停在缆车站台上）
+      prHtml = touch ? '🏍 雪地摩托 · 左摇杆转向 · 上推油门 / 下拉刹车 · 点黄色按钮 <b>⤵ 下车</b>' : '🏍 雪地摩托 · <b>A/D</b>转向 · <b>W</b>油门 / <b>S</b>刹车 · <b>F</b> 下车（车留在原地）';
+      inter = 'dismount'; interTxt = '⤵ 下车';
     } else if (li) {
       prHtml = touch ? `🚡 点黄色按钮 搭乘 <b>${li.name}</b> 上山` : `🚡 按 <b>E</b> 搭乘 <b>${li.name}</b> 上山`;
       inter = 'lift'; interTxt = '🚡 坐缆车';
     } else if (sm) {
       prHtml = touch ? `🏍 点黄色按钮 骑上 <b>雪地摩托</b>` : `🏍 按 <b>E</b> 骑上 <b>雪地摩托</b>`;
       inter = 'moto'; interTxt = '🏍 骑摩托';
+    } else if (G.sport === 'snow') {
+      // v3.8.1：双板 / 单板 / 雪橇 / 滑板 / 雪圈 也都能按 F（黄色按钮）脱板下车去徒步
+      const rd = RIDES[G.ride] || { emoji: '⛷', name: '雪具' };
+      prHtml = touch ? `${rd.emoji} ${rd.name} · 左摇杆转向 · 上推加速 / 下拉刹车 · 点黄色按钮 <b>⤵ 脱板</b>` : `${rd.emoji} ${rd.name} · <b>A/D</b>转向 · <b>W</b>加速 / <b>S</b>刹车 · <b>F</b> 脱板下车（切雪山徒步，雪具留在脚边）`;
+      inter = 'dismount'; interTxt = '⤵ 脱板';
     }
     if (P.charging && P.charge > 0.05 && P.grounded) {
       prHtml = `蓄力 <b>${Math.round(P.charge * 100)}%</b> · 松开起跳`;
@@ -850,8 +859,13 @@ function interactAction() {
   if (G.sport === 'foot') { if (window.footInteract) footInteract(); return; }
   if (G.sport === 'skydive') { if (window.skyToggleCanopy) skyToggleCanopy(); return; }   // v3.7：伞降 ↔ 收伞俯冲 切换
   if (G.sport === 'paraglide' && P.pgPhase === 'fly') { if (window.pgToggleCanopy) pgToggleCanopy(); return; }
+  // v3.8.1：雪域里“所有器具都能直接下车”
+  //   · 骑着雪地摩托：F 永远是下车（不再被缆车站台抢走按键——以前在站台按 F 会被吊上缆车，下不来）
+  //   · 其他雪具：靠近缆车站台时 F 先坐缆车，不靠近站台时 F = 脱板下车切雪山徒步
+  if (G.sport === 'snow' && window.snowDismount && !P.lift && G.ride === 'moto') { if (snowDismount()) return; }
   if (tryBoardLift()) return;
   if (mountSnowmobile()) return;
+  if (G.sport === 'snow' && window.snowDismount) { snowDismount(); return; }
 }
 
 /* 全局导出：各模块里都有 if (window.HUD) HUD.toast(...) 这类守卫，const 声明不会自动挂到 window 上，必须显式导出 */

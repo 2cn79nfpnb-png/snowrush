@@ -851,6 +851,7 @@ function updatePlayer(dt) {
 /* ---------------- 缆车交互 ---------------- */
 function tryBoardLift() {
   if (P.lift || P.crashT > 0) return false;
+  if (G.ride === 'moto') return false;   // v3.8.1：雪地摩托不再“骑上缆车”——按 F 是下车，不是被缆车吊走
   const l = nearestLiftBase(P.x, P.z);
   if (!l) return false;
   P.lift = l; P.liftT = 0; P.grounded = false; P.charging = false; P.charge = 0;
@@ -875,6 +876,148 @@ function mountSnowmobile() {
   if (window.HUD) HUD.toast('骑上雪地摩托！按住加速轰油门', '#ffb35e');
   return true;
 }
+
+/* v3.8.1：雪山徒步时，走近停着的雪地摩托可以再骑上去 */
+function nearSnowmobileFoot() {
+  if (!W.snowmobile || G.sport !== 'foot' || !FW || FW.state !== 'ground') return false;
+  if (biomeOf(G.map) !== 'snow' || !W.snowmobile.g.visible) return false;
+  return Math.hypot(P.x - W.snowmobile.x, P.z - W.snowmobile.z) < 5;
+}
+function mountSnowmobileFromFoot() {
+  if (!nearSnowmobileFoot()) return false;
+  const sm = W.snowmobile;
+  if (!enterSnowRide('moto', sm.x, sm.z, sm.yaw)) return false;
+  if (window.HUD) HUD.toast('🏍 骑上雪地摩托！按住加速轰油门 · F 下车（车留在原地）', '#ffb35e');
+  return true;
+}
+window.nearSnowmobileFoot = nearSnowmobileFoot;
+window.mountSnowmobileFromFoot = mountSnowmobileFromFoot;
+
+/* =====================================================================
+ * v3.8.1：雪域所有雪具 / 载具都能随时下车（脱板）改走徒步
+ *   · 雪地摩托：车留在原地，切到雪山徒步；回到车旁按 F 再骑上
+ *   · 双板 / 单板 / 雪橇 / 滑板 / 雪圈：脱下来放在脚边，切到雪山徒步；走到旁边按 F 再穿上
+ *   · 下车时把雪具留在原地 → 不会丢，也不能带着走（与徒步模式的载具规则一致）
+ * ===================================================================== */
+function snowGearMesh(ride) {
+  const g = new THREE.Group();
+  const M = (hex, rough) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough === undefined ? 0.55 : rough, metalness: 0.08 });
+  if (ride === 'board') {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.055, 1.72), M(0xffd23f)); deck.position.y = 0.05; g.add(deck);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.055, 0.34), M(0xff5a36)); tip.position.set(0, 0.12, -0.86); tip.rotation.x = -0.36; g.add(tip);
+    const bind = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.5), M(0x1c2230, 0.8)); bind.position.set(0, 0.1, 0.05); g.add(bind);
+  } else if (ride === 'ski') {
+    for (const sx of [-1, 1]) {
+      const sk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 1.96), M(0xff5a36)); sk.position.set(sx * 0.21, 0.05, 0); g.add(sk);
+      const tp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.3), M(0xffd23f)); tp.position.set(sx * 0.21, 0.11, -1.0); tp.rotation.x = -0.4; g.add(tp);
+      const bd = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.34), M(0x1c2230, 0.8)); bd.position.set(sx * 0.21, 0.11, 0.05); g.add(bd);
+    }
+  } else if (ride === 'sled') {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 1.45), M(0xff5a36)); seat.position.y = 0.42; g.add(seat);
+    for (const sx of [-1, 1]) {
+      const run = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1.95), M(0x2c3440, 0.4)); run.position.set(sx * 0.4, 0.08, 0); g.add(run);
+      for (const zz of [-0.55, 0.55]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.08), M(0x2c3440, 0.4)); post.position.set(sx * 0.4, 0.26, zz); g.add(post); }
+    }
+  } else if (ride === 'skate') {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.96), M(0x8a5a2b, 0.75)); deck.position.y = 0.13; g.add(deck);
+    for (const sx of [-1, 1]) for (const zz of [-0.32, 0.32]) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.07, 10), M(0x33d1ff, 0.4)); wh.rotation.z = Math.PI / 2; wh.position.set(sx * 0.17, 0.085, zz); g.add(wh);
+    }
+  } else if (ride === 'tube') {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.24, 10, 20), M(0x33d1ff, 0.5)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.25; g.add(ring);
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 16), M(0x1c2230, 0.8)); seat.position.y = 0.12; g.add(seat);
+  } else {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 1.2), M(0x8a5a2b, 0.8)); b.position.y = 0.12; g.add(b);
+  }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  return g;
+}
+/* 把脱下来的雪具作为「可再次穿上的拾取物」放进雪域的拾取物组 */
+function snowGearDrop(ride, x, z, yaw) {
+  let list = BIOME.items.snow;
+  if (!list) { if (window.buildBiomeItems) list = buildBiomeItems('snow'); else list = BIOME.items.snow = []; }
+  const grp = BIOME.objs.snow_items;
+  const def = RIDES[ride] || { emoji: '⛷', name: '雪具' };
+  const mesh = snowGearMesh(ride);
+  const y = terrainH(x, z);
+  mesh.position.set(x, y, z); mesh.rotation.set(0, yaw, 0);
+  if (grp) grp.add(mesh);
+  const it = { type: 'snow_' + ride, ic: def.emoji, name: def.name, kind: 'snowride', ride, snowRide: true, x, y, z, yaw, mesh, taken: false };
+  list.push(it);
+  return it;
+}
+/* 从徒步重新回到雪上（穿上雪具 / 骑上雪地摩托 / 坐上雪橇…） */
+function enterSnowRide(ride, x, z, yaw) {
+  if (!RIDES[ride]) return false;
+  if (window.closeBag) { try { closeBag(); } catch (e) { } }
+  if (ride === 'moto' && W.snowmobile) {
+    W.snowmobile.x = x; W.snowmobile.z = z; W.snowmobile.yaw = yaw; W.snowmobile.g.visible = false;
+  }
+  G.sport = 'snow'; G.map = 'snow'; G.ride = ride;
+  if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { } }
+  if (ride === 'moto' && W.snowmobile) W.snowmobile.g.visible = false;   // applyBiomeScene 会把雪地物件全显示出来，再隐藏一次摩托
+  P.x = x; P.z = z; P.yaw = yaw; P.y = terrainH(x, z);
+  P.vx = P.vz = P.vy = 0; P.speed = 0; P.grounded = true; P.airTime = 0; P.lift = null; P.crashT = 0; P.invuln = 1.2;
+  P.spinAngle = P.spinTarget = P.flipAngle = P.flipTarget = 0; P.boardFlipT = 0;
+  P.charging = false; P.charge = 0; P.grab = false; P.grabTime = 0; P.vyGround = 0; P.prevGY = P.y; P.boostT = 0; P.boostE = 1;
+  G.combo = 0; G.comboTimer = 0;
+  P.modelRide = null; rebuildRiderModel(true);
+  if (P.model) { P.model.root.visible = true; P.model.root.position.set(P.x, P.y, P.z); P.model.root.rotation.order = 'YXZ'; P.model.root.rotation.set(0, P.yaw, 0); }
+  if (window.applySportVisual) { try { applySportVisual(); } catch (e) { } }
+  if (window.resetTrack) { try { resetTrack(); } catch (e) { } }
+  CAM.lookYaw = 0; CAM.lookPitch = 0;
+  if (window.HUD) { try { HUD.onRideChanged(); } catch (e) { } try { HUD.syncSportUI(); } catch (e) { } try { HUD.refreshPause(); } catch (e) { } }
+  if (window.refreshMapButtons) refreshMapButtons();
+  if (window.sfxDing) sfxDing(720, 0.25);
+  return true;
+}
+/* 雪域当前正在骑的雪具 / 载具 → 立即下车，切到雪山徒步（foot） */
+function snowDismount() {
+  if (G.sport !== 'snow' || P.lift) return false;
+  const ride = G.ride;
+  if (ride === 'moto') {
+    if (W.snowmobile) {
+      W.snowmobile.x = P.x; W.snowmobile.z = P.z; W.snowmobile.yaw = P.yaw; W.snowmobile.g.visible = true;
+      W.snowmobile.g.position.set(P.x, terrainH(P.x, P.z), P.z); W.snowmobile.g.rotation.y = P.yaw;
+    }
+  }
+  const px = P.x, pz = P.z, pyaw = P.yaw;
+  // 清掉雪上状态
+  P.vx = P.vz = P.vy = 0; P.speed = 0; P.crashT = 0; P.lift = null; P.charging = false; P.charge = 0;
+  P.grab = false; P.grabTime = 0; P.boostT = 0; P.boostE = 1; P.airTime = 0; P.invuln = 1.0;
+  P.spinAngle = P.spinTarget = P.flipAngle = P.flipTarget = 0; P.boardFlipT = 0;
+  G.combo = 0; G.comboTimer = 0;
+  G.sport = 'foot'; G.map = 'snowfoot';
+  if (ride === 'moto') G.ride = 'ski';               // 下车后不再处于“骑摩托”状态
+  if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { } }
+  if (window.footPlaceAt) footPlaceAt(px, pz, pyaw);
+  // 脱下来的雪具放在脚边（滑板 / 双板 / 单板 / 雪橇 / 雪圈），之后按 F 可以再穿上
+  if (ride !== 'moto' && RIDES[ride]) {
+    const it = snowGearDrop(ride, px, pz, pyaw);
+    // 往后退半步，避免一落地就踩着雪具
+    P.x = clamp(px - Math.sin(pyaw) * 1.3, -CROSS_LIM, CROSS_LIM); P.z = clamp(pz - Math.cos(pyaw) * 1.3, -CROSS_LIM, CROSS_LIM);
+    P.y = terrainH(P.x, P.z) + 0.05;
+  }
+  if (window.applySportVisual) { try { applySportVisual(); } catch (e) { } }
+  if (FW && window.FW) { FW.state = 'ground'; FW.mount = null; FW.vy = 0; FW.gSpd = 0; FW.airT = 0; FW.tree = null; FW.lastSafe.x = P.x; FW.lastSafe.z = P.z; }
+  if (P.model) { P.model.root.visible = true; P.model.root.position.set(P.x, P.y, P.z); P.model.root.rotation.order = 'YXZ'; P.model.root.rotation.set(0, P.yaw, 0); }
+  CAM.lookYaw = 0; CAM.lookPitch = 0;
+  if (window.resetTrack) { try { resetTrack(); } catch (e) { } }
+  if (window.HUD) {
+    try { HUD.onRideChanged(); } catch (e) { }
+    try { HUD.syncSportUI(); } catch (e) { }
+    try { HUD.refreshPause(); } catch (e) { }
+    if (ride === 'moto') HUD.toast('⤵ 已下雪地摩托 → 雪山徒步 · 车留在原地，走近按 F 再骑上', '#ffd23f');
+    else HUD.toast(`⤵ 已脱下${(RIDES[ride] || {}).emoji || ''}${(RIDES[ride] || {}).name || '雪具'} → 雪山徒步 · 雪具留在脚边，走近按 F 再穿上`, '#ffd23f');
+  }
+  if (window.refreshMapButtons) refreshMapButtons();
+  if (window.sfxDing) sfxDing(560, 0.2);
+  return true;
+}
+window.snowDismount = snowDismount;
+window.enterSnowRide = enterSnowRide;
+window.snowGearDrop = snowGearDrop;
+window.snowGearMesh = snowGearMesh;
 
 /* ---------------- 切换雪具 ---------------- */
 function setRide(id) {
