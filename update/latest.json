@@ -3,10 +3,10 @@
   "versionName": "3.10.0",
   "apkUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.0/XTREME-v3.10.0-build30.apk",
   "apkAltUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.0/XTREME-v3.10.0-build30-alt.apk",
-  "sha256": "b97061ce459cada27a7c7859c3ff8a05ccab7676f811b2eb844c644e0227751e",
+  "sha256": "a9d2729088c93377fc2456a8c65726f14f9ce83cda6ab34fcc3ed543f36a3bf2",
   "size": 3123007,
-  "notes": "一片连续雪世界：原草原/森林雪地化改名雪岭原野/雪境松林；新增落星峰/白鹿峰/望北峰等 6 座可滑雪雪峰；滑翔伞落地直接转滑雪并留在当前图；去掉地平线浅蓝\"墙\"；ARM 中低档开 FXAA + 锐化 + 动态分辨率下限 0.62；翼装极速降至约 180 km/h",
+  "notes": "一片连续雪世界：原草原/森林雪地化改名雪岭原野/雪境松林；新增落星峰/白鹿峰/望北峰等 6 座可滑雪雪峰；滑翔伞落地直接转滑雪并留在当前图；去掉地平线浅蓝墙带；ARM 中低档开 FXAA + 锐化 + 动态分辨率下限 0.62；翼装极速降至约 180 km/h",
   "pageUrl": "https://2cn79nfpnb-png.github.io/snowrush/",
-  "sha256Alt": "f629ee599f0298148d5d50dd006aea70ce4036e640cdb4ce0d82d26fb039ebd9",
+  "sha256Alt": "e06d6ddb0e784bb5943545662bda973c0884bc33be77b5d40ec5bf74743e3214",
   "sizeAlt": 3123007
 }

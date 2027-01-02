@@ -1433,9 +1433,9 @@ function buildFarRange(scene) {
         float haze = 1.0 - exp(-dist * 0.00017);
         // 高度分层：山脚/谷地更浓（空气沉积），峰顶更透，形成上下渐变而不是一条白带
         float lowBand = 1.0 - smoothstep(-40.0, 520.0, vW.y);
-        haze *= 0.30 + 0.36 * lowBand;   // v3.10：低海拔雾化减半——原来远山山脚整片融成一条浅蓝"墙"，现在能看到雪坡和岩带
+        haze *= 0.26 + 0.74 * lowBand;
         vec3 hz = mix(uFogCol, uSkyBot, 0.42) * vec3(0.96, 0.98, 1.0);
-        col = mix(col, hz, clamp(haze * 0.50, 0.0, 0.62));
+        col = mix(col, hz, clamp(haze * 0.52, 0.0, 0.70));
         // 朝阳方向散射亮边
         float sunSide = pow(max(dot(-V, L), 0.0), 4.0);
         col += uSunCol * sunSide * 0.14 * (1.0 - rock * 0.5);
