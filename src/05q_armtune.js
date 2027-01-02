@@ -18,8 +18,8 @@ window.ARM_TUNE = ARM_TUNE;
 /* 三档手机配置：高（旗舰）/ 中（主流）/ 省（入门、老机） */
 const ARM_TIERS = {
   high: { label: '高', prCap: 1.75, widthCap: 1920, shadow: 1024, grassBase: 1.00, grassGrid: 3, grassPer: 250, shadowEvery: 1, fxaa: true,  bloomIters: 2, pcfSoft: true,  aniso: 8 },
-  mid:  { label: '中', prCap: 1.50, widthCap: 1680, shadow: 1024, grassBase: 0.70, grassGrid: 2, grassPer: 200, shadowEvery: 2, fxaa: false, bloomIters: 1, pcfSoft: false, aniso: 4 },
-  low:  { label: '省', prCap: 1.25, widthCap: 1440, shadow: 1024, grassBase: 0.45, grassGrid: 2, grassPer: 120, shadowEvery: 3, fxaa: false, bloomIters: 1, pcfSoft: false, aniso: 2 },
+  mid:  { label: '中', prCap: 1.50, widthCap: 1680, shadow: 1024, grassBase: 0.70, grassGrid: 2, grassPer: 200, shadowEvery: 2, fxaa: true, bloomIters: 1, pcfSoft: false, aniso: 4 },
+  low:  { label: '省', prCap: 1.25, widthCap: 1440, shadow: 1024, grassBase: 0.45, grassGrid: 2, grassPer: 120, shadowEvery: 3, fxaa: true, bloomIters: 1, pcfSoft: false, aniso: 2 },
 };
 window.ARM_TIERS = ARM_TIERS;
 

@@ -112,7 +112,7 @@ const HUD = {
     }
     const srow = $id('spawnRow');
     srow.innerHTML = '';
-    [['山顶', 0], ['公园', 1], ['山脚', 2], ['小镇广场', 3], ['冰湖', 4]].forEach(([nm, val]) => {
+    [['山顶', 0], ['公园', 1], ['山脚', 2], ['小镇广场', 3], ['冰湖', 4], ['落星峰', 5], ['白鹿峰', 6], ['望北峰', 7]].forEach(([nm, val]) => {
       const b = document.createElement('button');
       b.className = 'pillBtn' + (val === G.spawnAt ? ' on' : '');
       b.textContent = nm;
@@ -234,8 +234,8 @@ const HUD = {
           telRow.appendChild(b);
         });
       };
-      addSpots('🌿 草原', 'grass', BIOME_SPOTS.grass);
-      addSpots('🌲 森林', 'forest', BIOME_SPOTS.forest);
+      addSpots('❄️ 雪岭原野', 'grass', BIOME_SPOTS.grass);
+      addSpots('🌲 雪境松林', 'forest', BIOME_SPOTS.forest);
       addSpots('🥾 雪山', 'snowfoot', BIOME_SPOTS.snow);
     }
     const rideRow = $id('pRideRow');
@@ -317,7 +317,7 @@ const HUD = {
       sn.textContent = G.sport === 'climb' ? '🧗 绝壁攀岩 · 不需要载具，空手攀爬'
         : G.sport === 'wingsuit' ? '🪽 翼装峡谷 · 穿戴翼装，不需要载具'
         : pg ? (G.map === 'freefly' ? '🕊 自由飞行 · 没有航线，想去哪就去哪：金色光柱 = 地标 · 蓝色光柱 = 热气流' : '🪂 滑翔伞 · 伞翼与座袋已穿好，不需要雪具')
-        : foot ? (G.map === 'grass' ? '🌿 苍翠草原 · 徒步探索：越野吉普 / 全地形车 / 奔跑 / 爬树 / 刀剑砍树 / 游泳 / 滑翔' : G.map === 'forest' ? '🌲 远古森林 · 徒步探索：越野吉普 / 全地形车 / 奔跑 / 爬树 / 刀剑砍树 / 游泳 / 滑翔' : '🥾 雪山徒步 · 走出滑雪场：越野车 / 爬树 / 砍树 / 翼装 / 滑翔伞')
+        : foot ? (G.map === 'grass' ? '❄️ 雪岭原野 · 徒步探索：越野吉普 / 全地形车 / 奔跑 / 爬树 / 刀剑砍树 / 游泳 / 滑翔' : G.map === 'forest' ? '🌲 雪境松林 · 徒步探索：越野吉普 / 全地形车 / 奔跑 / 爬树 / 刀剑砍树 / 游泳 / 滑翔' : '🥾 雪山徒步 · 走出滑雪场：越野车 / 爬树 / 砍树 / 翼装 / 滑翔伞')
         : sky ? '🪂 高空跳伞 · 820 米自由落体，空中按 ⬆ / 空格 开伞' : '';
     }
     const pb = $id('pRideBox'); if (pb) pb.style.display = snow ? '' : 'none';

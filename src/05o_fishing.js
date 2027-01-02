@@ -64,7 +64,7 @@ function fishAction() {
   if (FISH.state !== 'idle') { fishCancel('🎣 收竿'); return; }
   if (FW.state !== 'ground') { HUD.toast('🎣 要站在岸上才能抛竿', '#ffd23f'); return; }
   const b = biomeOf(G.map), wd = waterDef(b);
-  if (!wd) { HUD.toast('🎣 这里没有湖，草原 / 森林的湖边才能钓鱼', '#ffd23f'); return; }
+  if (!wd) { HUD.toast('🎣 这里没有湖，雪岭原野 / 雪境松林的冰湖边才能钓鱼', '#ffd23f'); return; }
   const a = P.yaw + (CAM.lookYaw || 0);
   let tx = 0, tz = 0, found = false;
   for (let d = 2.6; d <= 11; d += 0.5) {

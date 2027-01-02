@@ -21,6 +21,10 @@ function terrainH_grass(x, z) {
   h += (fbm(x * 0.0030 - 7.7, z * 0.0030 + 2.2, 3) - 0.5) * 24;
   const dP = Math.hypot(x - B_GRASS_PEAK.x, z - B_GRASS_PEAK.z);
   h += 150 * Math.exp(-(dP * dP) / (2 * 300 * 300));
+  // v3.10：三座新雪峰（和雪原同属一片雪世界，可直接飞过来）
+  h += peakBump(x, z, 560, 620, 215, 240);
+  h += peakBump(x, z, -760, 520, 205, 235);
+  h += peakBump(x, z, 700, -760, 230, 245);
   const dL = Math.hypot(x - B_GRASS_LAKE.x, z - B_GRASS_LAKE.z);
   const lf = 1 - smoothstep(B_GRASS_LAKE.r * 0.68, B_GRASS_LAKE.r * 1.10, dL);
   h = lerp(h, B_GRASS_LAKE.wy - 8, lf);
@@ -30,7 +34,7 @@ function terrainH_grass(x, z) {
   const dS = Math.hypot(x - B_GRASS_SPAWN.x, z - B_GRASS_SPAWN.z);
   h = lerp(h, 76, (1 - smoothstep(60, 200, dS)) * 0.92);
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge > 1376) h = lerp(h, 16, smoothstep(1376, 1536, edge));   // v3.7 三图衔接带：边界 160 m 内平滑降到 16 m 等高低地，雪原/草原/森林边界无缝
+  if (edge > 1486) h = lerp(h, 16, smoothstep(1486, 1528, edge));   // v3.10：衔接带收窄到最外 50 m（v3.7 的 160 m 平环从地面看像一圈突兀的浅蓝"墙"），三图边界仍等高无缝
   return h;
 }
 
@@ -48,6 +52,10 @@ function terrainH_forest(x, z) {
   h += 120 * Math.exp(-(dK * dK) / (2 * 260 * 260));
   const dH = Math.hypot(x - B_FOREST_HILL.x, z - B_FOREST_HILL.z);
   h += 170 * Math.exp(-(dH * dH) / (2 * 280 * 280));
+  // v3.10：三座新雪峰（和雪原同属一片雪世界，可直接飞过来）
+  h += peakBump(x, z, 600, 560, 220, 240);
+  h += peakBump(x, z, -780, -560, 230, 250);
+  h += peakBump(x, z, -80, -1060, 215, 230);
   const dL = Math.hypot(x - B_FOREST_LAKE.x, z - B_FOREST_LAKE.z);
   const lf = 1 - smoothstep(B_FOREST_LAKE.r * 0.66, B_FOREST_LAKE.r * 1.10, dL);
   h = lerp(h, B_FOREST_LAKE.wy - 8, lf);
@@ -57,7 +65,7 @@ function terrainH_forest(x, z) {
   const dS = Math.hypot(x - B_FOREST_SPAWN.x, z - B_FOREST_SPAWN.z);
   h = lerp(h, 86, (1 - smoothstep(55, 190, dS)) * 0.92);
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge > 1376) h = lerp(h, 16, smoothstep(1376, 1536, edge));   // v3.7 三图衔接带：边界 160 m 内平滑降到 16 m 等高低地，雪原/草原/森林边界无缝
+  if (edge > 1486) h = lerp(h, 16, smoothstep(1486, 1528, edge));   // v3.10：衔接带收窄到最外 50 m（v3.7 的 160 m 平环从地面看像一圈突兀的浅蓝"墙"），三图边界仍等高无缝
   return h;
 }
 
@@ -140,16 +148,18 @@ function buildBiomeTerrainMesh(biome) {
       const l = Math.hypot(gx, 1, gz), ny = 1 / l;
       pos[p * 3] = x; pos[p * 3 + 1] = h; pos[p * 3 + 2] = z;
       nor[p * 3] = -gx / l; nor[p * 3 + 1] = ny; nor[p * 3 + 2] = -gz / l;
+      // v3.10 雪地化：顶点色沿用雪原主图编码——雪(亮 r≈0.8+) / 冰岸(浅蓝) / 岩石(暗 r=0.26)
       const n1 = fbm(x * 0.011 + 1.3, z * 0.011 - 2.1, 3);
       const n2 = fbm(x * 0.05 - 4.4, z * 0.05 + 7.7, 2);
-      let r = 0.74 + n1 * 0.20;
-      let g = clamp(0.52 + (n1 - 0.5) * 0.9 + (n2 - 0.5) * 0.25, 0.15, 1);
-      let b = biome === 'forest' ? clamp(0.34 + (n1 - 0.5) * 0.36, 0.08, 0.56) : clamp((n1 - 0.40) * 1.0, 0, 0.40);
+      let r = 0.80 + (n1 - 0.5) * 0.08 + (n2 - 0.5) * 0.04;
+      let g = 0.88 + (n1 - 0.5) * 0.06;
+      let b = 0.99;
       const rockF = (1 - smoothstep(0.55, 0.78, ny)) * smoothstep(0.35, 0.62, fbm(x * 0.012 - 5.3, z * 0.012 + 2.2, 2) + (1 - ny) * 1.6);
-      r = lerp(r, 0.22, rockF); g = lerp(g, 0.5, rockF); b = lerp(b, 0.2, rockF);
+      r = lerp(r, 0.26, rockF); g = lerp(g, 0.29, rockF); b = lerp(b, 0.36, rockF);
       if (wd) {
-        const sandF = (1 - smoothstep(wd.wy + 0.3, wd.wy + 3.4, h)) * (Math.hypot(x - wd.x, z - wd.z) < wd.r * 1.38 ? 1 : 0);
-        r = lerp(r, 0.72, sandF); g = lerp(g, 0.97, sandF); b = lerp(b, 0.92, sandF);
+        const dW = Math.hypot(x - wd.x, z - wd.z);
+        const shoreF = (1 - smoothstep(wd.wy + 0.3, wd.wy + 4.2, h)) * (dW < wd.r * 1.42 ? 1 : 0);
+        r = lerp(r, 0.76, shoreF); g = lerp(g, 0.86, shoreF); b = lerp(b, 0.97, shoreF);   // v3.10：冰岸只带一点冷蓝，接近雪白——不再是一条扎眼的蓝色湖盆带
       }
       col[p * 3] = r; col[p * 3 + 1] = g; col[p * 3 + 2] = b;
       p++;
@@ -169,51 +179,124 @@ function buildBiomeTerrainMesh(biome) {
   geo.computeBoundingSphere();
 
   const tu = W.terrainU || {};
+  const detail = W.detailTex || (W.detailTex = {
+    snow: ASSETS.snow, snowN: ASSETS.snowN, rock: ASSETS.cliff, rockN: ASSETS.cliffN,
+  });
   const u = {
-    uGrassMap: { value: ASSETS.grass || ASSETS.snow },
-    uCliffMap: { value: ASSETS.cliff },
+    uSnowMap: { value: detail.snow || ASSETS.snow },
+    uSnowNrm: { value: detail.snowN || ASSETS.snow },
+    uCliffMap: { value: detail.rock || ASSETS.cliff },
+    uCliffNrm: { value: detail.rockN || ASSETS.cliff },
     uSunDir: tu.uSunDir || { value: new THREE.Vector3(0.4, 0.7, -0.5).normalize() },
     uSunCol: tu.uSunCol || { value: new THREE.Color(1, 0.96, 0.88) },
     uNight: tu.uNight || { value: 0 },
     uTime: W.envU.uTime,
   };
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3 });
+  // v3.10 雪地化：和雪原主图同款高清雪地 / 雪岩贴图 + 派生法线 + 冰晶闪点 + 流动云影
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.0, envMapIntensity: 0.22 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = 'varying vec3 vWPos;\nvarying vec3 vWNrm;\n' + sh.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vWNrm = normalize(mat3(modelMatrix) * objectNormal);'
     );
-    sh.fragmentShader = 'uniform sampler2D uGrassMap;\nuniform sampler2D uCliffMap;\nuniform vec3 uSunDir;\nuniform vec3 uSunCol;\nuniform float uNight;\nuniform float uTime;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform sampler2D uSnowMap;\nuniform sampler2D uSnowNrm;\nuniform sampler2D uCliffMap;\nuniform sampler2D uCliffNrm;\nuniform vec3 uSunDir;\nuniform vec3 uSunCol;\nuniform float uNight;\nuniform float uTime;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 tUV = vWPos.xz;
         float rockMask = 1.0 - smoothstep(0.34, 0.52, vColor.r);
-        float sandMask = smoothstep(0.62, 0.80, vColor.b) * (1.0 - rockMask);
-        vec3 g1 = texture2D(uGrassMap, tUV * 0.055).rgb;
-        vec3 g2 = texture2D(uGrassMap, tUV * 0.34 + vec2(0.37, 0.11)).rgb;
-        vec3 gt = mix(g1, g2, 0.42);
-        float bright = 0.42 + 0.95 * vColor.g;
-        vec3 green = gt * vec3(0.94, 1.10, 0.70) * bright;
-        vec3 warm  = gt * vec3(1.16, 0.94, 0.52) * bright * 0.92;
-        vec3 alb = mix(green, warm, clamp(vColor.b * 1.9, 0.0, 0.9));
-        vec3 sand = gt * vec3(1.42, 1.30, 0.94) * 1.12;
-        alb = mix(alb, sand, sandMask);
-        vec2 ruv = vec2(tUV.x * 0.055 + vWPos.y * 0.05, tUV.y * 0.055 - vWPos.y * 0.012);
-        vec3 c1 = texture2D(uCliffMap, ruv).rgb;
-        vec3 c2 = texture2D(uCliffMap, ruv * 2.4 + vec2(0.21, 0.63)).rgb;
-        vec3 rockAlb = mix(c1, c2, 0.32) * vec3(1.04, 1.01, 0.95);
-        diffuseColor.rgb = mix(alb, rockAlb, rockMask);
-        // v3.3 流动云影：大尺度明暗斑块缓慢飘过草原（塞尔达式阳光/云影的呼吸感）
+        vec2 suv1 = tUV * 0.045;
+        vec2 suv2 = tUV * 0.21 + vec2(0.37, 0.11);
+        vec3 s1 = texture2D(uSnowMap, suv1).rgb;
+        vec3 s2 = texture2D(uSnowMap, suv2).rgb;
+        vec3 snowTex = mix(s1, s2, 0.38);
+        vec2 ruv = vec2(tUV.x * 0.060 + vWPos.y * 0.050, tUV.y * 0.060 - vWPos.y * 0.012);
+        vec3 cTex = texture2D(uCliffMap, ruv).rgb;
+        vec3 cTex2 = texture2D(uCliffMap, ruv * 2.6 + vec2(0.21, 0.63)).rgb;
+        vec3 cliffTex = mix(cTex, cTex2, 0.30);
+        vec3 snowAlbedo = vColor.rgb * mix(vec3(0.72), snowTex * vec3(1.05, 1.06, 1.09), 0.88);
+        vec3 rockAlbedo = mix(vColor.rgb, cliffTex * vec3(1.12, 1.09, 1.05), 0.84);
+        diffuseColor.rgb = mix(snowAlbedo, rockAlbedo, rockMask);
+        // 冰岸 / 压雪道：略偏冷、更紧实
+        float tFl = smoothstep(0.76, 0.86, vColor.r) * (1.0 - rockMask);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.90, 0.95, 1.04), tFl * 0.60);
+        // 流动云影：大尺度明暗斑块缓慢飘过雪面
         float cl1 = sin(vWPos.x * 0.0042 + uTime * 0.028 + sin(vWPos.z * 0.0057 + uTime * 0.019) * 1.7) * 0.5 + 0.5;
         float cl2 = sin(vWPos.z * 0.0036 - uTime * 0.024 + vWPos.x * 0.0027) * 0.5 + 0.5;
         float csun = smoothstep(0.26, 0.72, cl1 * 0.62 + cl2 * 0.38);
-        diffuseColor.rgb *= mix(0.80, 1.08, csun);`)
+        diffuseColor.rgb *= mix(0.84, 1.06, csun);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(0.90, 0.92, rockMask);`);
+        roughnessFactor = mix(0.58 + 0.22 * (1.0 - s1.b), 0.90, rockMask);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 sn1 = texture2D(uSnowNrm, suv1).xyz * 2.0 - 1.0;
+          vec3 sn2 = texture2D(uSnowNrm, suv2).xyz * 2.0 - 1.0;
+          vec3 cn1 = texture2D(uCliffNrm, ruv).xyz * 2.0 - 1.0;
+          vec3 cn2 = texture2D(uCliffNrm, ruv * 2.6 + vec2(0.21, 0.63)).xyz * 2.0 - 1.0;
+          vec2 sNxy = sn1.xy * 0.80 + sn2.xy * 0.45;
+          vec2 cNxy = (cn1.xy + cn2.xy * 0.55) * 1.15;
+          vec2 nxy = mix(sNxy, cNxy, rockMask);
+          vec3 wn = normalize(vWNrm + vec3(nxy.x, 0.0, nxy.y) * 0.62);
+          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+        }`)
+      .replace('#include <output_fragment>', `{
+          // 雪面冰晶闪点：随视角闪烁的细碎高光
+          vec3 Vw = normalize(cameraPosition - vWPos);
+          vec3 snS = texture2D(uSnowNrm, suv2).xyz * 2.0 - 1.0;
+          vec3 gN = normalize(vec3(snS.x * 1.4, 1.0, snS.y * 1.4));
+          float gl = pow(max(dot(reflect(-normalize(uSunDir), gN), Vw), 0.0), 22.0);
+          vec2 sc = vWPos.xz * 1.35 + Vw.xz * 1.6;
+          vec2 sf = fract(sc) - 0.5;
+          float hs = fract(sin(dot(floor(sc), vec2(127.1, 311.7))) * 43758.5453);
+          float sp = step(0.948, hs) * smoothstep(0.30, 0.02, length(sf)) * gl;
+          outgoingLight += uSunCol * sp * 3.0 * (1.0 - rockMask) * (1.0 - uNight * 0.88);
+        }
+        #include <output_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'xtreme-biome-v2';
+  mat.customProgramCacheKey = () => 'xtreme-biome-snow-v1';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.visible = false;
+  W.scene.add(mesh);
+  return mesh;
+}
+
+/* ---------------- v3.10 远处雪野裙边：地图方框外一直铺到远山脚下 ---------------- */
+// 不做这层时，地面地平线和远山山脚之间会露出一条横贯屏幕的浅蓝天底，从地上看就像一面突兀的"墙"
+function buildBiomeFarSkirt(biome) {
+  const N = 96, ROWS = 6, H = 1500, ROUT = 5300;
+  const vc = (N + 1) * (ROWS + 1);
+  const pos = new Float32Array(vc * 3), col = new Float32Array(vc * 3);
+  const idx = new Uint32Array(N * ROWS * 6);
+  let p = 0;
+  for (let ia = 0; ia <= N; ia++) {
+    const th = (ia / N) * TAU, cx = Math.cos(th), cz = Math.sin(th);
+    const rEdge = H / Math.max(Math.abs(cx), Math.abs(cz), 1e-6);
+    for (let ir = 0; ir <= ROWS; ir++) {
+      const f = ir / ROWS;
+      const r = rEdge + (ROUT - rEdge) * Math.pow(f, 1.25);
+      const x = cx * r, z = cz * r;
+      const nn = fbm(x * 0.0013 + 5.3, z * 0.0013 - 2.1, 3);
+      const rise = smoothstep(1600, 3600, r);
+      const h = (ir === 0) ? 14.5 : 14.5 + Math.pow(f, 1.4) * (22 + 58 * nn) * rise;
+      pos[p * 3] = x; pos[p * 3 + 1] = h; pos[p * 3 + 2] = z;
+      const v = 0.79 + (nn - 0.5) * 0.10;
+      col[p * 3] = v; col[p * 3 + 1] = 0.88; col[p * 3 + 2] = 0.99;
+      p++;
+    }
+  }
+  let k = 0;
+  for (let ia = 0; ia < N; ia++) for (let ir = 0; ir < ROWS; ir++) {
+    const A = ia * (ROWS + 1) + ir, B = A + 1, C = A + (ROWS + 1), D = C + 1;
+    idx[k++] = A; idx[k++] = C; idx[k++] = B; idx[k++] = B; idx[k++] = C; idx[k++] = D;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  const mat = BIOME.terrain[biome] ? BIOME.terrain[biome].material : null;
+  if (!mat) return null;
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.receiveShadow = false; mesh.visible = false;
   W.scene.add(mesh);
   return mesh;
 }
@@ -245,8 +328,9 @@ function buildBiomeWaterMesh(biome) {
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
 
-  const deep = biome === 'grass' ? new THREE.Color(0x0a3a58) : new THREE.Color(0x072c3c);
-  const shallow = biome === 'grass' ? new THREE.Color(0x1d8282) : new THREE.Color(0x1a6b68);
+  // v3.10 雪地化：冰湖配色（深蓝湖心 → 浅青冰岸）
+  const deep = biome === 'grass' ? new THREE.Color(0x1c4f74) : new THREE.Color(0x173f60);
+  const shallow = biome === 'grass' ? new THREE.Color(0x6cb4d6) : new THREE.Color(0x5fa6c8);
   const u = { uTime: W.envU.uTime, uDeep: { value: deep }, uShallow: { value: shallow } };
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.16, metalness: 0.0, transparent: true, opacity: 1.0, depthWrite: false, envMapIntensity: 0.75 });
   mat.onBeforeCompile = (sh) => {
@@ -304,7 +388,7 @@ function treeGeoTemplates() {
   // 树冠：5 团不规则叶簇
   const rng = mulberry32(4242);
   const blobs = [];
-  const cols = [0x4f9a3f, 0x5fae4a, 0x458c3a, 0x6bb855, 0x53993f];
+  const cols = [0x5f9488, 0x6ea79b, 0x527f74, 0x7fb5a8, 0x69a193];   // v3.10 雪地化：霜绿树冠
   for (let i = 0; i < 6; i++) {
     const g = new THREE.IcosahedronGeometry(3.0 + rng() * 1.3, 1);
     const pos = g.attributes.position; const v = new THREE.Vector3();
@@ -316,7 +400,7 @@ function treeGeoTemplates() {
     g.computeVertexNormals();
     const ang = i / 6 * TAU + rng() * 0.6, rad = i === 0 ? 0 : 2.3 + rng() * 1.3;
     g.translate(Math.sin(ang) * rad, 15.4 + (i === 0 ? 1.2 : rng() * 2.8), Math.cos(ang) * rad);
-    blobs.push(paintGeo(g, cols[i % cols.length]));
+    blobs.push(paintGeo(g, i === 0 ? 0xe8f4f8 : cols[i % cols.length]));   // 树冠顶积雪
   }
   const ca = mergeGeos(blobs);
   _TREE_GEO = { trunk: tr, canopy: ca };
@@ -334,10 +418,10 @@ function treeMats() {
 
 /* 简易针叶树（森林氛围林，不可交互）几何 */
 function simpleTreeGeo() {
-  const trunk = paintGeo(new THREE.CylinderGeometry(0.16, 0.30, 3.4, 6).translate(0, 1.7, 0), 0x5a4028);
-  const g1 = paintGeo(new THREE.ConeGeometry(2.5, 4.4, 7).translate(0, 4.4, 0), 0x2a5e2b);
-  const g2 = paintGeo(new THREE.ConeGeometry(2.0, 3.8, 7).translate(0, 6.7, 0), 0x326c30);
-  const g3 = paintGeo(new THREE.ConeGeometry(1.35, 3.0, 7).translate(0, 8.8, 0), 0x3a7a35);
+  const trunk = paintGeo(new THREE.CylinderGeometry(0.16, 0.30, 3.4, 6).translate(0, 1.7, 0), 0x4c3a2a);
+  const g1 = paintGeo(new THREE.ConeGeometry(2.5, 4.4, 7).translate(0, 4.4, 0), 0x3f6b5e);
+  const g2 = paintGeo(new THREE.ConeGeometry(2.0, 3.8, 7).translate(0, 6.7, 0), 0x4c7d6e);
+  const g3 = paintGeo(new THREE.ConeGeometry(1.35, 3.0, 7).translate(0, 8.8, 0), 0xe3f2f6);   // v3.10 雪地化：树梢积雪
   return mergeGeos([trunk, g1, g2, g3]);
 }
 
@@ -442,16 +526,16 @@ function buildBiomeFlora(biome) {
   const tf = terrainFnOf(biome); const wd = waterDef(biome);
   const rng = mulberry32(biome === 'grass' ? 7001 : 7002);
   const g = new THREE.Group(); g.visible = false; W.scene.add(g);
-  // 花：草原因花海成片，森林少量
-  const fCount = biome === 'grass' ? 900 : 140;
+  // v3.10 雪地化：不再有花海，改成零星的雪绒花 / 冰晶花簇
+  const fCount = biome === 'grass' ? 360 : 70;
   const fGeo = new THREE.OctahedronGeometry(0.16, 0);
   const fMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0.0 });
   // 用 InstancedMesh + 每实例颜色
-  const fCols = [0xfff6f0, 0xffe066, 0xff7aa8, 0xb08cff, 0xff9d4d];
+  const fCols = [0xffffff, 0xdcefff, 0xc9e6ff, 0xeaf7ff, 0xb7d9f4];
   const POSC = [];
   for (let i = 0; i < fCount; i++) {
     let x, z, h;
-    if (biome === 'grass' && i < 520) { const a = rng() * TAU, r = Math.sqrt(rng()) * 120; x = B_GRASS_FIELD.x + Math.cos(a) * r; z = B_GRASS_FIELD.z + Math.sin(a) * r; }
+    if (biome === 'grass' && i < 220) { const a = rng() * TAU, r = Math.sqrt(rng()) * 120; x = B_GRASS_FIELD.x + Math.cos(a) * r; z = B_GRASS_FIELD.z + Math.sin(a) * r; }
     else { x = (rng() * 2 - 1) * 1200; z = (rng() * 2 - 1) * 1200; }
     h = tf(x, z);
     if (wd && Math.hypot(x - wd.x, z - wd.z) < wd.r * 1.15) continue;
@@ -717,24 +801,29 @@ function terrainHFor(biome, x, z) {
 /* ---------------- 传送点 ---------------- */
 const BIOME_SPOTS = {
   grass: [
-    { ic: '🏕', name: '草原牧场', x: 20, z: 980, yaw: Math.PI },
-    { ic: '🌊', name: '镜月湖 · 跳水崖', x: 37, z: 318, yaw: 1.5708 },
-    { ic: '🌸', name: '花海', x: -180, z: 560, yaw: Math.PI * 0.5 },
-    { ic: '⛰', name: '风车山顶', x: -520, z: -380, yaw: Math.PI },
+    { ic: '🏕', name: '雪岭营地', x: 20, z: 980, yaw: Math.PI },
+    { ic: '🧊', name: '镜月冰湖 · 跳水崖', x: 37, z: 318, yaw: 1.5708 },
+    { ic: '❄️', name: '雪绒花原野', x: -180, z: 560, yaw: Math.PI * 0.5 },
+    { ic: '⛰', name: '风车雪峰', x: -520, z: -380, yaw: Math.PI },
     { ic: '🗿', name: '巨石阵', x: 500, z: -120, yaw: Math.PI },
+    { ic: '🗻', name: '新雪峰 · 观景台', x: 560, z: 620, yaw: Math.PI },
   ],
   forest: [
-    { ic: '🏕', name: '林间营地', x: 40, z: 900, yaw: Math.PI },
-    { ic: '🌊', name: '瀑布崖 · 跳水点', x: -153, z: 296, yaw: -1.5708 },
+    { ic: '🏕', name: '松林营地', x: 40, z: 900, yaw: Math.PI },
+    { ic: '🧊', name: '冰瀑崖 · 跳水点', x: -153, z: 296, yaw: -1.5708 },
     { ic: '🌳', name: '古树王', x: 430, z: -330, yaw: Math.PI },
     { ic: '🗼', name: '瞭望山', x: 245, z: -650, yaw: Math.PI },
-    { ic: '🌲', name: '溪畔林道', x: -100, z: 600, yaw: Math.PI },
+    { ic: '🌲', name: '松林雪道', x: -100, z: 600, yaw: Math.PI },
+    { ic: '🗻', name: '新雪峰 · 观景台', x: 600, z: 560, yaw: Math.PI },
   ],
   snow: [
     { ic: '🏔', name: '雪山顶峰', spawn: 0 },
     { ic: '⛺', name: '雪山小镇', spawn: 3 },
     { ic: '🧊', name: '镜冰湖', spawn: 4 },
     { ic: '🧗', name: '攀岩绝壁脚', spawn: 2 },
+    { ic: '🗻', name: '落星峰', spawn: 5 },
+    { ic: '🗻', name: '白鹿峰', spawn: 6 },
+    { ic: '🗻', name: '望北峰', spawn: 7 },
   ],
 };
 
@@ -746,6 +835,7 @@ function ensureBiome(biome) {
   BIOME.terrain[biome] = buildBiomeTerrainMesh(biome);
   BIOME.water[biome] = buildBiomeWaterMesh(biome);
   BIOME.objs[biome] = [buildBiomeFlora(biome)];
+  const skirt = buildBiomeFarSkirt(biome); if (skirt) BIOME.objs[biome].push(skirt);
   const thg = buildBiomeThermals(biome); if (thg) BIOME.objs[biome].push(thg);
   buildBigTrees(biome);
   buildBiomeItems(biome);
@@ -755,6 +845,7 @@ function applyBiomeScene() {
   ensureBiome(b);
   const snow = b === 'snow';
   if (W.terrain) W.terrain.visible = snow;
+  if (W.farMesh) W.farMesh.visible = snow;   // v3.10：远山环只在雪原主图用；雪岭原野/雪境松林由自己的"远处雪野裙边"接到地平线，不再露出一条浅蓝天底或一整面远山墙
   if (W.snowObjs) for (const o of W.snowObjs) { if (o) o.visible = snow; }
   for (const k of ['grass', 'forest']) {
     if (BIOME.terrain[k]) BIOME.terrain[k].visible = (k === b);
@@ -904,7 +995,10 @@ function _fillGrassChunk(im, biome, cx, cz) {
   im.userData.cellKey = biome + ':' + cx + ':' + cz;
 }
 window.updateBiomeGrassCarpet = function (camPos, time) {
-  const b = biomeOf(G.map);
+  // v3.10 雪地化：三张图现在都是雪原，草毯整组永不出现（雪地不长草叶）
+  if (GRASS_CARPET.root && GRASS_CARPET.root.visible) GRASS_CARPET.root.visible = false;
+  return;
+  const b = biomeOf(G.map); // eslint-disable-line no-unreachable
   const qok = G.quality !== 'lite' && G.quality !== 'ink';
   const ps = GRASS_CARPET.perfScale === undefined ? 1 : GRASS_CARPET.perfScale;
   if (b === 'snow' || !qok || ps <= 0) { if (GRASS_CARPET.root && GRASS_CARPET.root.visible) GRASS_CARPET.root.visible = false; return; }
@@ -950,7 +1044,7 @@ function snowSportMapId() {
   return 'snow';
 }
 function mapIdForBiome(b) { return b === 'snow' ? snowSportMapId() : b; }
-function biomeDisplayName(b) { return b === 'grass' ? '🌿 苍翠草原' : b === 'forest' ? '🌲 远古森林' : '🏔 雪域'; }
+function biomeDisplayName(b) { return b === 'grass' ? '❄️ 雪岭原野' : b === 'forest' ? '🌲 雪境松林' : '🏔 雪域'; }
 function refreshMapButtons() {
   try {
     document.querySelectorAll('#mapRow .mapBtn').forEach(b => b.classList.toggle('on', b.dataset.map === G.map));
@@ -991,8 +1085,9 @@ function landConvert(mode, gy) {
     if (window.footPlaceAt) footPlaceAt(P.x, P.z, P.yaw);
     if (window.enterSwim) enterSwim(true);
     if (window.HUD) HUD.toast('💦 落进湖里 → 直接游泳！', '#8fe6ff');
-  } else if (b === 'snow') {
-    G.map = 'snow'; G.sport = 'snow';
+  } else {
+    // v3.10：三张图都是连续雪世界——落在雪原直接滑雪；落在雪岭原野 / 雪境松林也直接就地切回滑雪（留在当前图，不换图）
+    G.map = (b === 'snow') ? 'snow' : mapIdForBiome(b); G.sport = 'snow';
     if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { } }
     P.y = gy; P.vy = 0; P.vx = 0; P.vz = 0; P.speed = 0; P.grounded = true; P.airTime = 0;
     P.spinAngle = P.spinTarget = P.flipAngle = P.flipTarget = 0; P.boardFlipT = 0; P.crashT = 0; P.invuln = 1.5;
@@ -1002,14 +1097,10 @@ function landConvert(mode, gy) {
     P.modelRide = null; rebuildRiderModel(true);
     if (P.model) { P.model.root.visible = true; P.model.root.position.set(P.x, P.y, P.z); }
     if (window.resetTrack) resetTrack();
-    if (window.W && W.snowmobile) W.snowmobile.g.visible = true;
+    if (window.W && W.snowmobile) W.snowmobile.g.visible = (b === 'snow');
     CAM.lookYaw = 0; CAM.lookPitch = 0;
-    if (window.HUD) HUD.toast(`🪂 平稳落地 → 直接${RIDES[G.ride].emoji}${RIDES[G.ride].name}滑雪！落点即起点`, '#7dffb0');
-  } else {
-    G.sport = 'foot';
-    if (window.applySportVisual) applySportVisual();
-    if (window.footPlaceAt) footPlaceAt(P.x, P.z, P.yaw);
-    if (window.HUD) HUD.toast(`🪂 平稳落地 → 切换${biomeDisplayName(b)}徒步探索！`, '#7dffb0');
+    const rd = RIDES[G.ride] || { emoji: '🏂', name: '滑雪' };
+    if (window.HUD) HUD.toast(`🪂 平稳落地 → 直接${rd.emoji}${rd.name}滑雪！落点即起点`, '#7dffb0');
   }
   if (window.HUD) { try { HUD.onRideChanged(); } catch (e) { } try { HUD.syncSportUI(); } catch (e) { } try { HUD.refreshPause(); } catch (e) { } }
   refreshMapButtons();

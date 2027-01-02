@@ -5,14 +5,14 @@
  * ===================================================================== */
 
 const SPORTS = [
-  { id: 'snow', sport: 'snow', icon: '🏔', name: '雪山滑雪场', desc: '6 种雪具 · 开放雪山' },
+  { id: 'snow', sport: 'snow', icon: '🏔', name: '雪山滑雪场', desc: '6 种雪具 · 6 座雪峰（新增落星峰 / 白鹿峰 / 望北峰）' },
   { id: 'climb', sport: 'climb', icon: '🧗', name: '绝壁攀岩', desc: '110 米岩壁 · 体力与锚点' },
   { id: 'wingsuit', sport: 'wingsuit', icon: '🪽', name: '翼装峡谷', desc: '高空俯冲 · 峡谷自由飞' },
   { id: 'paraglide', sport: 'paraglide', icon: '🪂', name: '滑翔伞', desc: '热气流盘升 · 伞翼与吊带' },
   { id: 'freefly', sport: 'paraglide', icon: '🕊', name: '自由飞行', desc: '3072m 开放雪山 · 13 地标 · 18 热气流' },
   { id: 'skydive', sport: 'skydive', icon: '🪂', name: '高空跳伞', desc: '820m 自由落体 · 开伞滑翔' },
-  { id: 'grass', sport: 'foot', icon: '🌿', name: '苍翠草原', desc: '3000m 大地图 · 湖泊 · 越野车 · 可爬可砍大树' },
-  { id: 'forest', sport: 'foot', icon: '🌲', name: '远古森林', desc: '3000m 大地图 · 古树王 · 越野车 · 密林湖泊' },
+  { id: 'grass', sport: 'foot', icon: '❄️', name: '雪岭原野', desc: '3000m 连续雪原 · 冰湖 · 越野车 · 可爬可砍大树 · 3 座新雪峰' },
+  { id: 'forest', sport: 'foot', icon: '🌲', name: '雪境松林', desc: '3000m 松林雪原 · 古树王 · 越野车 · 冰湖 · 3 座新雪峰' },
   { id: 'snowfoot', sport: 'foot', icon: '🥾', name: '雪山徒步', desc: '下地走路 · 爬树 · 捡载具 · 滑翔' },
 ];
 
@@ -617,8 +617,9 @@ function updateWingsuit(dt) {
   P.wsPitch = damp(P.wsPitch, clamp(pt, -0.64, 0.32), 4.6, dt);
   const boost = !!(KEYS.boost || TOUCH.boost);
   let sp = P.speed;
-  const tgt = clamp(26 - 64 * Math.sin(P.wsPitch) + (boost ? 20 : 0), 15, 74);
-  sp = clamp(sp + (tgt - sp) * (tgt > sp ? 1.9 : 1.25) * dt, 13, 78);
+  // v3.10：翼装限速——俯冲极速 50 m/s（180 km/h，原 78 m/s≈280 km/h 太离谱），巡航 ~85 km/h、俯冲 ~160 km/h
+  const tgt = clamp(22 - 44 * Math.sin(P.wsPitch) + (boost ? 14 : 0), 14, 50);
+  sp = clamp(sp + (tgt - sp) * (tgt > sp ? 1.9 : 1.25) * dt, 13, 52);
   P.speed = sp;
   // 左推（steer>0）= 向左转 = yaw 增大
   P.yaw = wrapA(P.yaw + steer * (1.12 + sp * 0.0045) * dt);

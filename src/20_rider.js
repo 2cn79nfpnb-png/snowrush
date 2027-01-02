@@ -473,6 +473,9 @@ function placePlayer(where) {
   else if (where === 2) { x = 120; z = 900; yaw = Math.PI; }
   else if (where === 3) { x = VILLAGE.x - 60; z = VILLAGE.z - 40; yaw = Math.PI * 0.85; }
   else if (where === 4) { x = LAKE.x; z = LAKE.z - LAKE.r - 16; yaw = 0; }
+  else if (where >= 5 && where <= 7 && typeof SNOW_PEAKS !== 'undefined') {   // v3.10：三座新雪峰峰顶出生，正对下坡
+    const pk = SNOW_PEAKS[where - 5]; x = pk.x; z = pk.z; yaw = pk.yaw;
+  }
   P.x = x; P.z = z; P.y = terrainH(x, z) + rampExtra(x, z);
   P.yaw = yaw; P.vx = P.vz = P.vy = 0; P.speed = 0; P.grounded = true;
   if (where === 4) { P.vz = 11; P.speed = 11; }   // 冰湖出生：给一点初速度滑上冰面
@@ -974,7 +977,7 @@ function enterSnowRide(ride, x, z, yaw) {
   if (ride === 'moto' && W.snowmobile) {
     W.snowmobile.x = x; W.snowmobile.z = z; W.snowmobile.yaw = yaw; W.snowmobile.g.visible = false;
   }
-  G.sport = 'snow'; G.map = 'snow'; G.ride = ride;
+  G.sport = 'snow'; G.map = mapIdForBiome(biomeOf(G.map)); G.ride = ride;   // v3.10：雪岭原野 / 雪境松林里穿雪具也留在当地（不跳回雪原）
   if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { } }
   if (ride === 'moto' && W.snowmobile) W.snowmobile.g.visible = false;   // applyBiomeScene 会把雪地物件全显示出来，再隐藏一次摩托
   P.x = x; P.z = z; P.yaw = yaw; P.y = terrainH(x, z);
@@ -1008,7 +1011,7 @@ function snowDismount() {
   P.grab = false; P.grabTime = 0; P.boostT = 0; P.boostE = 1; P.airTime = 0; P.invuln = 1.0;
   P.spinAngle = P.spinTarget = P.flipAngle = P.flipTarget = 0; P.boardFlipT = 0;
   G.combo = 0; G.comboTimer = 0;
-  G.sport = 'foot'; G.map = 'snowfoot';
+  G.sport = 'foot'; G.map = (biomeOf(G.map) === 'snow') ? 'snowfoot' : mapIdForBiome(biomeOf(G.map));   // v3.10：在哪张雪图滑雪，下车就在哪张图徒步
   if (ride === 'moto') G.ride = 'ski';               // 下车后不再处于“骑摩托”状态
   if (window.applyBiomeScene) { try { applyBiomeScene(); } catch (e) { } }
   if (window.footPlaceAt) footPlaceAt(px, pz, pyaw);

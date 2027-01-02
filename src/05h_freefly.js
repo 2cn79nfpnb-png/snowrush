@@ -81,6 +81,23 @@ function getThermalTex() {
 }
 window.getThermalTex = getThermalTex;
 
+let _thBeamTex = null;
+function _thermalBeamTex() {
+  if (_thBeamTex) return _thBeamTex;
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128;
+  const c = cv.getContext('2d'); const img = c.createImageData(64, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) {
+    const u = (x + 0.5) / 64, v = (y + 0.5) / 128;           // canvas 顶 = 光柱顶
+    const hx = Math.pow(Math.max(0, 1 - Math.abs(u * 2 - 1)), 2.0);
+    const vy = Math.pow(v, 1.5) * (1 - smoothstep(0.92, 1.0, v) * 0.0);
+    const a = hx * vy * 0.62;
+    const i = (y * 64 + x) * 4;
+    img.data[i] = 150 + 70 * hx; img.data[i + 1] = 210 + 30 * hx; img.data[i + 2] = 255; img.data[i + 3] = Math.round(a * 255);
+  }
+  c.putImageData(img, 0, 0);
+  _thBeamTex = new THREE.CanvasTexture(cv);
+  return _thBeamTex;
+}
 function _freeThermal(def, dotTex, colTex, parent) {
   const bot = terrainH(def.x, def.z) + 10;
   const h = Math.max(70, def.top - bot), NP = 64;
@@ -92,11 +109,15 @@ function _freeThermal(def, dotTex, colTex, parent) {
   geo.setAttribute('position', new THREE.BufferAttribute(posA, 3));
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: dotTex, color: 0xf0fbff, size: 3.0, transparent: true, opacity: 0.9, depthWrite: false, sizeAttenuation: true }));
   pts.frustumCulled = false; parent.add(pts);
-  // 柱脚一小截淡蓝雾光（不高耸入云——18 根柱子只有脚下发光才不乱）；再往上是三层细环 + 上升雪粒
+  // v3.10：原来是半径 30~40 m、高 150 m 的半透明蓝色圆柱——从远处看几个柱子连成一条横贯屏幕的浅蓝"墙"
+  // 改成两片交叉的柔边光柱（中间亮、两侧淡出、顶部淡出），像一束上升气流的光，不再有硬边
   const colH = Math.min(h, 150);
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.80, def.r * 0.50, colH, 20, 1, true),
-    new THREE.MeshBasicMaterial({ map: colTex, color: 0x6cc6ff, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
-  col.position.set(def.x, bot - 9 + colH / 2, def.z); parent.add(col);
+  const beamTex = _thermalBeamTex();
+  const beamMat = new THREE.MeshBasicMaterial({ map: beamTex, color: 0xbfeaff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+  const bw = Math.max(14, def.r * 1.35);
+  const bGeo = new THREE.PlaneGeometry(bw, colH);
+  const b1 = new THREE.Mesh(bGeo, beamMat); b1.position.set(def.x, bot - 9 + colH / 2, def.z); parent.add(b1);
+  const b2 = new THREE.Mesh(bGeo, beamMat); b2.position.copy(b1.position); b2.rotation.y = Math.PI / 2; parent.add(b2);
   const baseRing = new THREE.Mesh(new THREE.TorusGeometry(def.r * 0.70, 0.62, 8, 40), new THREE.MeshBasicMaterial({ color: 0xb4ecff, transparent: true, opacity: 0.6, depthWrite: false }));
   baseRing.rotation.x = Math.PI / 2; baseRing.position.set(def.x, bot - 5.5, def.z); parent.add(baseRing);
   for (const kf of [0.30, 0.55, 0.80]) {

@@ -24,7 +24,7 @@ function qualityProfile() {
   if (G.quality === '4k') return { pr: clamp(3840 / cw, 0.8, 6.0), shadow: 4096, post: true, name: '4K 电影' };
   if (G.quality === '2k') return { pr: clamp(2560 / cw, 0.6, 3.2), shadow: 2048, post: true, name: '2K 极致' };
   if (G.quality === '15k') return { pr: clamp(1920 / cw, 0.55, 3.2), shadow: 2048, post: true, name: '1.5K 高清' };
-  if (G.quality === 'low') return { pr: clamp(1280 / cw, 0.5, 2.2), shadow: 1024, post: false, name: '流畅' };
+  if (G.quality === 'low') return { pr: clamp(1280 / cw, 0.5, 2.2), shadow: 1024, post: true, name: '流畅' };   // v3.10：流畅档也走后期，至少保住 FXAA 抗锯齿（不再满屏锯齿）
   if (G.quality === 'lite') return { pr: clamp(768 / cw, 0.28, 1.6), shadow: 0, post: false, name: '低配极简' };
   if (G.quality === 'ink') return { pr: clamp(1152 / cw, 0.34, 1.8), shadow: 0, post: false, name: '墨水屏·黑白' };
   // v3.6：识别到 ARM 芯片 / 手机 GPU 时，用 ARM 档位（高 / 中 / 省）——像素比、宽度上限、阴影、草丛、后处理各自收敛
@@ -335,7 +335,7 @@ function measureFPS(now, dtPres, isReal, dtReal) {
       if (fps < target * (fgOn ? 0.93 : 0.86)) {
         gFPS.slowCnt++; gFPS.fastCnt = 0;
         // 墨水屏档优先保证「看得清」：内部渲染分辨率最低只降到 74%，不再糊成马赛克
-        const dynMin = G.quality === 'ink' ? 0.74 : 0.5;
+        const dynMin = G.quality === 'ink' ? 0.74 : 0.62;   // v3.10：动态分辨率下限 0.5→0.62，避免掉帧时糊成马赛克
         if (gFPS.slowCnt >= 2 && RES.dyn > dynMin) { RES.dyn = Math.max(dynMin, RES.dyn * 0.86); gFPS.slowCnt = 0; applyResolution(); }
       } else if (fps > target * 0.975 && (!fgOn || gFPS.realFps > (target / (G.fg.mul || 2)) * 1.12)) {
         gFPS.fastCnt++; gFPS.slowCnt = 0;

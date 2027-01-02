@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# XTREME 构建脚本 v3.9.0（build29）：拆分构建 + 单文件构建
+# XTREME 构建脚本 v3.10.0（build30）：拆分构建 + 单文件构建
 #   默认输出（拆分版，给 GitHub Pages / 安卓壳内置 127.0.0.1 服务器 / PWA 用）：
 #     dist/web/index.html            ~10 KB（HTML + 外链 css/js/manifest/sw 注册）
 #     dist/web/app/styles.css        ~34 KB

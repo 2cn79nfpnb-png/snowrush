@@ -422,27 +422,27 @@ function refreshBag() {
   };
   // 翼装
   if (FW.inv.ws) mkRow('🪽', '翼装', FW.wornWs ? '已穿在身上 · 从高处跳下自动展开滑翔（飞行中 F 可立即卸掉）' : '已收好 · 穿上后从高处跳下即可滑翔', FW.wornWs ? [['收好', () => { if (FW.state === 'ws') detachWingsuit(); FW.wornWs = false; }, true]] : [['穿上', () => { FW.wornWs = true; HUD.toast('🪽 已穿上翼装', '#9be6ff'); }]]);
-  else mkRow('🪽', '翼装', '未获得 · 草原跳水崖 / 森林瞭望山 / 雪山之巅附近可拾取', []);
+  else mkRow('🪽', '翼装', '未获得 · 雪岭原野跳水崖 / 雪境松林瞭望山 / 雪山之巅附近可拾取', []);
   // 滑翔伞
   if (FW.inv.pg) mkRow('🪂', '滑翔伞', FW.state === 'pg' ? '飞行中 · A/D 转向 · 上推加速 / 下拉减速 · F 收伞' : '空中自由落体时按 ⬆/空格 开伞；地面可点右侧直接起飞', FW.state === 'ground' ? [['🪂 起飞', () => { closeBag(); deployFootPg(); P.y += 3.4; FW.pgSpeed = 10.5; }]] : []);
-  else mkRow('🪂', '滑翔伞', '未获得 · 草原牧场 / 森林营地 / 雪山小镇附近可拾取', []);
+  else mkRow('🪂', '滑翔伞', '未获得 · 雪岭原野牧场 / 雪境松林营地 / 雪山小镇附近可拾取', []);
   // 滑雪板
   mkRow('🏂', '滑雪板', '随时可用 · 点击立即前往雪山滑雪场（单板）', [['去滑雪', () => { closeBag(); if (window.setRide) setRide('board'); if (window.chooseMap) chooseMap('snow'); }]]);
   // 武器
   mkRow('🗡', '短刀', FW.weapon === 'knife' ? '装备中 · 按 C/✊ 挥砍 · 砍树需 3 刀' : '已收好 · 砍树需 3 刀', FW.weapon === 'knife' ? [] : [['装备', () => { FW.weapon = 'knife'; footRefreshWeaponScale(); }]]);
   if (FW.inv.sword) mkRow('⚔', '长剑', FW.weapon === 'sword' ? '装备中 · 砍树 2 刀就倒' : '已收好 · 砍树 2 刀就倒', FW.weapon === 'sword' ? [] : [['装备', () => { FW.weapon = 'sword'; footRefreshWeaponScale(); }]]);
-  else mkRow('⚔', '长剑', '未获得 · 草原巨石阵 / 森林古树王 / 雪山小镇附近可拾取', []);
+  else mkRow('⚔', '长剑', '未获得 · 雪岭原野巨石阵 / 雪境松林古树王 / 雪山小镇附近可拾取', []);
   // v3.3 狩猎
   if (window.HUNT) {
     const K = HUNT.kills;
-    mkRow('🏹', '狩猎', `草原/森林有 🦌梅花鹿 · 🐗野猪 · 🐇野兔：靠近会跑，追到它跑累喘气再 ✊ 挥砍（站着不动它们会放松警惕、鹿会自己走近；野猪会冲撞顶人，开车也能撞）· 本局已猎 ${HUNT.hunted} 只（鹿 ${K.deer || 0} · 猪 ${K.boar || 0} · 兔 ${K.rabbit || 0}）`, []);
+    mkRow('🏹', '狩猎', `雪岭原野 / 雪境松林有 🦌梅花鹿 · 🐗野猪 · 🐇野兔：靠近会跑，追到它跑累喘气再 ✊ 挥砍（站着不动它们会放松警惕、鹿会自己走近；野猪会冲撞顶人，开车也能撞）· 本局已猎 ${HUNT.hunted} 只（鹿 ${K.deer || 0} · 猪 ${K.boar || 0} · 兔 ${K.rabbit || 0}）`, []);
   }
   // v3.4 木弓 + 生存 / 合成 / 吃
   if (window.SURV) {
     if (SURV.hasBow) mkRow('🎯', '木弓', FW.weapon === 'bow' ? `装备中 · 按 C/⚔ 举弓瞄准，再按射箭 · 箭 ${SURV.inv.arrows} 支` : `已收好 · 箭 ${SURV.inv.arrows} 支 · 装备后 C/⚔ 举弓瞄准`, FW.weapon === 'bow' ? [] : [['装备', () => survEquipWeapon('bow')]]);
     else mkRow('🎯', '木弓', '未合成 · 下方「合成」里用 3 木棍 + 2 纤维 做一把（砍树→木材→木棍，挥砍割草→纤维）', []);
     if (SURV.hasRod) mkRow('🎣', '鱼竿', FW.weapon === 'rod' ? `装备中 · 站湖边按 C/⚔ 抛竿，咬钩时再按一次收竿 · 已钓 ${SURV.stats.fish || 0} 条` : `已收好 · 已钓 ${SURV.stats.fish || 0} 条 · 装备后去湖边钓鱼`, FW.weapon === 'rod' ? [] : [['装备', () => survEquipWeapon('rod')]]);
-    else mkRow('🎣', '鱼竿', '未合成 · 下方「合成」里用 2 木棍 + 2 纤维 做一根（去草原 / 森林的湖边抛竿钓鱼）', []);
+    else mkRow('🎣', '鱼竿', '未合成 · 下方「合成」里用 2 木棍 + 2 纤维 做一根（去雪岭原野 / 雪境松林的冰湖边抛竿钓鱼）', []);
     if (window.renderSurvBag) renderSurvBag(mkRow);
   }
 }

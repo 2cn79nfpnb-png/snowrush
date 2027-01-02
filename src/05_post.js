@@ -141,6 +141,13 @@ function initPost() {
       }
       void main(){
         vec3 srgb = fetchFxaa(vUv);
+        // v3.10：轻度锐化补偿 FXAA 的柔化（只开 FXAA 时生效），边缘 / 雪面颗粒更清晰不发糊
+        if (uFxaa > 0.5) {
+          vec3 nb = texture2D(tScene, vUv + vec2(uTexel.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(uTexel.x, 0.0)).rgb
+                  + texture2D(tScene, vUv + vec2(0.0, uTexel.y)).rgb + texture2D(tScene, vUv - vec2(0.0, uTexel.y)).rgb;
+          vec3 here = texture2D(tScene, vUv).rgb;
+          srgb = clamp(srgb + (here - nb * 0.25) * 0.36, 0.0, 4.0);
+        }
         vec3 bl = texture2D(tBloom, vUv).rgb;
         // 转到近似线性空间做曝光/泛光/胶片曲线
         vec3 lin = pow(max(srgb, 0.0), vec3(2.2));

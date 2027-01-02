@@ -52,6 +52,17 @@ function lakeF(x, z) {
 const SUMMIT = { x: -60, z: -620 };
 const VILLAGE = { x: 120, z: 975 };
 const GRAV = 9.81;
+/* v3.10：三座新雪峰（可滑雪 · 直接从峰顶滑下）—— 落星峰 / 白鹿峰 / 望北峰
+ *   bx/bz = 高斯隆起中心；x/z = 网格实测的峰顶（局部最高点，出生点即站这儿）；yaw = 实测最陡下坡朝向 */
+const SNOW_PEAKS = [
+  { name: '落星峰', bx: 920, bz: 700, amp: 250, sig: 300, x: 904, z: 324, yaw: -1.047 },
+  { name: '白鹿峰', bx: -930, bz: 640, amp: 270, sig: 270, x: -923, z: 387, yaw: 1.484 },
+  { name: '望北峰', bx: 60, bz: -1120, amp: 225, sig: 280, x: 68, z: -1088, yaw: -0.611 },
+];
+function peakBump(x, z, cx, cz, amp, sig) {
+  const dx = x - cx, dz = z - cz;
+  return amp * Math.exp(-(dx * dx + dz * dz) / (2 * sig * sig));
+}
 
 /* ---------- 地形高度函数（解析式，物理与网格共用） ---------- */
 function terrainH_snow(x, z) {
@@ -62,6 +73,8 @@ function terrainH_snow(x, z) {
   // 东山 / 西山 两座副峰
   h += 155 * Math.exp(-((x - 780) * (x - 780) + (z + 240) * (z + 240)) / (2 * 320 * 320));
   h += 135 * Math.exp(-((x + 800) * (x + 800) + (z + 120) * (z + 120)) / (2 * 310 * 310));
+  // v3.10：三座新雪峰（落星峰 / 白鹿峰 / 望北峰），峰顶平缓可站、四周 27° 左右长坡一路滑到山脚
+  for (let i = 0; i < SNOW_PEAKS.length; i++) { const pk = SNOW_PEAKS[i]; h += peakBump(x, z, pk.bx, pk.bz, pk.amp, pk.sig); }
   // 山脊 / 碗状雪谷
   const m = smoothstep(0.03, 0.42, t);
   const n1 = fbm(x * 0.0011 + 11.3, z * 0.0011 - 4.7, 4);          // 0..1
@@ -85,7 +98,7 @@ function terrainH_snow(x, z) {
   }
   // 世界边缘外：收拢
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge > 1376) h = lerp(h, 16, smoothstep(1376, 1536, edge));   // v3.7 三图衔接带：边界 160 m 内平滑降到 16 m 等高低地，雪原/草原/森林边界无缝
+  if (edge > 1486) h = lerp(h, 16, smoothstep(1486, 1528, edge));   // v3.10：衔接带收窄到最外 50 m（v3.7 的 160 m 平环从地面看像一圈突兀的浅蓝"墙"），三图边界仍等高无缝
   return h;
 }
 /* 地形分发：草原 / 森林 / 雪山（其余模式共用雪山地形） */

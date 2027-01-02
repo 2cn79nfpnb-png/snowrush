@@ -277,13 +277,14 @@ function buildSky(scene) {
         vec3 d = normalize(vD);
         float h = d.y;
         float day = 1.0 - smoothstep(0.25, 0.9, uStars);
-        vec3 col = mix(uBot, uTop, smoothstep(-0.06, 0.60, h));
+        // v3.10：地平线渐变收陡、亮带减弱——原来地平线上一条均匀浅蓝亮带，远看像一堵"墙"
+        vec3 col = mix(uBot, uTop, smoothstep(-0.015, 0.075, h));   // v3.10：地平线浅色区压到 ~4° 以内，只留一层薄薄的地平线光，不再是一条宽亮带
         vec3 sd = normalize(uSunDir);
         float s = max(dot(d, sd), 0.0);
         /* 太阳 / 月亮圆盘 + 多层光晕 */
         float disc = smoothstep(0.99935, 0.99975, s);
         col += uSunCol * (disc * mix(3.2, 1.6, uStars) + pow(s, 90.0) * 0.55 * uGlow + pow(s, 14.0) * 0.28 * uGlow + pow(s, 3.0) * 0.12 * uGlow);
-        col += uBot * 0.10 * exp(-abs(h) * 26.0) * (0.6 + 0.4 * day);
+        col += uBot * 0.025 * exp(-abs(h) * 45.0) * (0.6 + 0.4 * day);
         /* 星星 */
         if (uStars > 0.01 && h > 0.0) {
           vec3 q = floor(d * 340.0);
@@ -1432,9 +1433,9 @@ function buildFarRange(scene) {
         float haze = 1.0 - exp(-dist * 0.00017);
         // 高度分层：山脚/谷地更浓（空气沉积），峰顶更透，形成上下渐变而不是一条白带
         float lowBand = 1.0 - smoothstep(-40.0, 520.0, vW.y);
-        haze *= 0.26 + 0.74 * lowBand;
+        haze *= 0.30 + 0.36 * lowBand;   // v3.10：低海拔雾化减半——原来远山山脚整片融成一条浅蓝"墙"，现在能看到雪坡和岩带
         vec3 hz = mix(uFogCol, uSkyBot, 0.42) * vec3(0.96, 0.98, 1.0);
-        col = mix(col, hz, clamp(haze * 0.52, 0.0, 0.70));
+        col = mix(col, hz, clamp(haze * 0.50, 0.0, 0.62));
         // 朝阳方向散射亮边
         float sunSide = pow(max(dot(-V, L), 0.0), 4.0);
         col += uSunCol * sunSide * 0.14 * (1.0 - rock * 0.5);
@@ -1445,6 +1446,7 @@ function buildFarRange(scene) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 1;
   scene.add(mesh);
+  W.farMesh = mesh;
   W.farMat = farMat;
   W.farU = u;
 }
