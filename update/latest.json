@@ -1,12 +1,12 @@
 {
-  "versionCode": 30,
-  "versionName": "3.10.0",
-  "apkUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.0/XTREME-v3.10.0-build30.apk",
-  "apkAltUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.0/XTREME-v3.10.0-build30-alt.apk",
-  "sha256": "a9d2729088c93377fc2456a8c65726f14f9ce83cda6ab34fcc3ed543f36a3bf2",
-  "size": 3123007,
-  "notes": "一片连续雪世界：原草原/森林雪地化改名雪岭原野/雪境松林；新增落星峰/白鹿峰/望北峰等 6 座可滑雪雪峰；滑翔伞落地直接转滑雪并留在当前图；去掉地平线浅蓝墙带；ARM 中低档开 FXAA + 锐化 + 动态分辨率下限 0.62；翼装极速降至约 180 km/h",
+  "versionCode": 31,
+  "versionName": "3.10.1",
+  "apkUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.1/XTREME-v3.10.1-build31.apk",
+  "apkAltUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.1/XTREME-v3.10.1-build31-alt.apk",
+  "sha256": "e4bc5557bd1c566b18f769d95618f2f383cdb34f210ba4019e4ecaa724ce63df",
+  "size": 3127103,
+  "notes": "v3.10.1：修复 iPhone / iPad（Apple GPU）被误分到省/中档的问题——iPhone 16 Pro 等苹果设备默认自动·ARM 高档；旗舰安卓 GPU（Adreno 7xx / Immortalis / Xclipse）+ 8 核以上同样给高档。",
   "pageUrl": "https://2cn79nfpnb-png.github.io/snowrush/",
-  "sha256Alt": "e06d6ddb0e784bb5943545662bda973c0884bc33be77b5d40ec5bf74743e3214",
-  "sizeAlt": 3123007
+  "sha256Alt": "9cf3eeb420718be6566ffe93095f339251820b9217fc5802090cd07b665e6f98",
+  "sizeAlt": 3127103
 }

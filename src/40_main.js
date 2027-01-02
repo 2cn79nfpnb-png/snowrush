@@ -527,7 +527,8 @@ async function boot() {
       else {
         const dm = navigator.deviceMemory || 0, hc = navigator.hardwareConcurrency || 8;
         const at = window.ARM_TUNE;
-        const weak = (dm > 0 && dm <= 3) || hc <= 4 || (at && at.mobile && (at.lowRam || (at.cores > 0 && at.cores <= 4) || (at.ramGB > 0 && at.ramGB <= 3)));
+        const appleOK = !!(at && at.mobile && (at.gpuVendor === 'apple' || at.isIOS));   // v3.10.1：Apple GPU / iOS 不参与"核心数少=弱机"的判定（iOS 只报性能核数）
+        const weak = (dm > 0 && dm <= 3) || (!appleOK && hc <= 4) || (at && at.mobile && !appleOK && (at.lowRam || (at.cores > 0 && at.cores <= 4) || (at.ramGB > 0 && at.ramGB <= 3)));
         if (weak) G.quality = 'lite';
       }
     }

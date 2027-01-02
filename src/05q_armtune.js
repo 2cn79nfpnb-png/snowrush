@@ -46,7 +46,7 @@ function armClassifyGpu(str) {
   }
   m = s.match(/xclipse[^0-9]*(\d{3})/);
   if (m) return { vendor: 'samsung-xclipse', tier: 2, label: 'Xclipse ' + m[1] };
-  if (/apple\s*gpu|apple m\d/.test(s)) return { vendor: 'apple', tier: 2, label: 'Apple GPU' };
+  if (/apple/.test(s)) return { vendor: 'apple', tier: 2, label: 'Apple GPU' };   // v3.10.1：iOS 常报 "Apple GPU" / "Apple A18 Pro GPU" / "Apple M4"，统一按苹果 GPU 认（高档）
   if (/powervr/.test(s)) return { vendor: 'imagination-powervr', tier: /dxt|gt7[2-9]|gx6/.test(s) ? 1 : 0, label: 'PowerVR' };
   if (/geforce|rtx|radeon|\bintel\b|arc a|nvidia|amd/.test(s)) return { vendor: 'desktop', tier: 2, label: 'PC GPU' };
   return { vendor: 'unknown', tier: 1, label: '' };
@@ -103,7 +103,11 @@ function armTuneBoot() {
 
   const gpu = ov.gpu || ARM_TUNE.gpu || armProbeGpu();
   ARM_TUNE.gpu = gpu;
-  const cls = armClassifyGpu(gpu);
+  let cls = armClassifyGpu(gpu);
+  // v3.10.1：iPhone / iPad（含 iPadOS 桌面版 UA）即使读不到 GPU 名，也按 Apple GPU 高档处理
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  if (isIOS && (cls.vendor === 'unknown' || cls.vendor === 'apple')) cls = { vendor: 'apple', tier: 2, label: 'Apple GPU' };
+  ARM_TUNE.isIOS = isIOS;
   ARM_TUNE.gpuVendor = cls.vendor;
   ARM_TUNE.gpuTier = cls.tier;
   ARM_TUNE.gpuLabel = cls.label || String(gpu).slice(0, 48);
@@ -114,7 +118,12 @@ function armTuneBoot() {
     ARM_TUNE.enabled = false; ARM_TUNE.settings = null; ARM_TUNE.tier = ''; ARM_TUNE.tierLabel = ''; ARM_TUNE.summary = '';
     return ARM_TUNE;
   }
-  const devTier = armDeviceTier({ cores: ARM_TUNE.cores, ramGB: ARM_TUNE.ramGB, lowRam: ARM_TUNE.lowRam });
+  let devTier = armDeviceTier({ cores: ARM_TUNE.cores, ramGB: ARM_TUNE.ramGB, lowRam: ARM_TUNE.lowRam });
+  // v3.10.1：Apple GPU（iPhone / iPad）直接按高档——iOS 的 navigator.hardwareConcurrency 只报性能核数（常是 4 或 6），
+  // 以前被当成了"4 核入门机 / 6 核主流机"，iPhone 16 Pro 都被压到"省/中"档
+  if (cls.vendor === 'apple' && !ARM_TUNE.lowRam) devTier = 2;
+  // v3.10.1：旗舰 GPU + 8 核以上直接给高档（安卓 Chrome 的 deviceMemory 常只报 4GB，不能因此把 Adreno 7xx 旗舰压成中档）
+  if (cls.vendor !== 'desktop' && cls.vendor !== 'unknown' && cls.tier === 2 && ARM_TUNE.cores >= 8 && !ARM_TUNE.lowRam) devTier = 2;
   const gpuTier = (cls.vendor === 'desktop' || cls.vendor === 'unknown') ? 1 : cls.tier;
   const n = clamp(Math.min(gpuTier, devTier), 0, 2);
   ARM_TUNE.tierN = n;
