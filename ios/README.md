@@ -4,7 +4,7 @@
 
 ## 特性
 
-- **离线单文件**：`SnowRush/web/index.html`（约 9.0 MB，Three.js r149 内联，v3.10.1 单文件构建）打进 App Bundle 根目录，不联网也能玩
+- **离线单文件**：`SnowRush/web/index.html`（约 9.0 MB，Three.js r149 内联，v3.10.2 单文件构建）打进 App Bundle 根目录，不联网也能玩
 - **横屏全屏**：锁定左右横屏、隐藏状态栏与 Home 指示条、禁止滚动/回弹/双击缩放/长按预览
 - **操作手感**：触控按钮 / 摇杆 / 开始按钮点按带轻震动反馈（`UIImpactFeedbackGenerator`）；游戏期间不自动锁屏
 - **120Hz 尝试**：Info.plist 写入 `CADisableMinimumFrameDurationOnPhone = true`（ProMotion 机型放开最小帧时长）；实际是否到 120 帧取决于 iOS 版本与机型，游戏内右上角实时 FPS 面板直接可见
@@ -29,7 +29,7 @@ push 到 `main` 或在 Actions 页面手动 `workflow_dispatch`：
 1. `xcodegen generate`
 2. `xcodebuild build -project SnowRush.xcodeproj -scheme SnowRush -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO ...`
 3. 取 `SnowRush.app` 装进 `Payload/` 压缩成 `SnowRush-unsigned.ipa`，计算 SHA-256
-4. 上传 artifact 并发布到 Release（tag `ios-v1.4.1-build<N>`，v1.4.1 = game v3.10.1）
+4. 上传 artifact 并发布到 Release（tag `ios-v1.4.2-build<N>`，v1.4.2 = game v3.10.2）
 
 ## 本地构建（有 Mac 时）
 

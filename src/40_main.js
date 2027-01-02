@@ -21,15 +21,28 @@ window.PERF = PERF;
 function qualityProfile() {
   const cw = Math.max(1, window.innerWidth);
   const dpr = Math.min(window.devicePixelRatio || 1, 3.2);
-  if (G.quality === '4k') return { pr: clamp(3840 / cw, 0.8, 6.0), shadow: 4096, post: true, name: '4K 电影' };
-  if (G.quality === '2k') return { pr: clamp(2560 / cw, 0.6, 3.2), shadow: 2048, post: true, name: '2K 极致' };
-  if (G.quality === '15k') return { pr: clamp(1920 / cw, 0.55, 3.2), shadow: 2048, post: true, name: '1.5K 高清' };
-  if (G.quality === 'low') return { pr: clamp(1280 / cw, 0.5, 2.2), shadow: 1024, post: true, name: '流畅' };   // v3.10：流畅档也走后期，至少保住 FXAA 抗锯齿（不再满屏锯齿）
-  if (G.quality === 'lite') return { pr: clamp(768 / cw, 0.28, 1.6), shadow: 0, post: false, name: '低配极简' };
-  if (G.quality === 'ink') return { pr: clamp(1152 / cw, 0.34, 1.8), shadow: 0, post: false, name: '墨水屏·黑白' };
+  const at = window.ARM_TUNE;
+  const armOn = !!(at && at.enabled && at.settings);
+  let q = null;
+  if (G.quality === '4k') q = { pr: clamp(3840 / cw, 0.8, 6.0), shadow: 4096, post: true, name: '4K 电影' };
+  else if (G.quality === '2k') q = { pr: clamp(2560 / cw, 0.6, 3.2), shadow: 2048, post: true, name: '2K 极致' };
+  else if (G.quality === '15k') q = { pr: clamp(1920 / cw, 0.55, 3.2), shadow: 2048, post: true, name: '1.5K 高清' };
+  else if (G.quality === 'low') q = { pr: clamp(1280 / cw, 0.5, 2.2), shadow: 1024, post: true, name: '流畅' };   // v3.10：流畅档也走后期，至少保住 FXAA 抗锯齿（不再满屏锯齿）
+  else if (G.quality === 'lite') return { pr: clamp(768 / cw, 0.28, 1.6), shadow: 0, post: false, name: '低配极简' };
+  else if (G.quality === 'ink') return { pr: clamp(1152 / cw, 0.34, 1.8), shadow: 0, post: false, name: '墨水屏·黑白' };
+  if (q) {
+    // v3.10.2：手机上手动选 4K / 2K / 1.5K / 流畅 时，仍受 ARM 档位上限约束
+    //（手机屏物理宽一般 1200~1400px，4K 属于超采样白烧 GPU；阴影 4096 也超出手机 GPU 的合理开销）
+    if (armOn) {
+      const s = at.settings;
+      q.pr = Math.min(q.pr, s.prCap, s.widthCap / cw);
+      q.shadow = Math.min(q.shadow, s.shadow);
+    }
+    return q;
+  }
   // v3.6：识别到 ARM 芯片 / 手机 GPU 时，用 ARM 档位（高 / 中 / 省）——像素比、宽度上限、阴影、草丛、后处理各自收敛
-  if (window.ARM_TUNE && ARM_TUNE.enabled && ARM_TUNE.settings) {
-    const s = ARM_TUNE.settings;
+  if (armOn) {
+    const s = at.settings;
     const base = clamp(dpr, 1, s.prCap);
     return { pr: Math.min(base, s.widthCap / cw), shadow: s.shadow, post: true, name: '自动·ARM' + s.label };
   }

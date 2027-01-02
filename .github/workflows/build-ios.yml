@@ -76,17 +76,18 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ios-v1.4.1-build${{ github.run_number }}
-          name: 极限运动模拟器 XTREME iOS 未签名 IPA（v3.10.1 手机分档修复 · build ${{ github.run_number }}）
+          tag_name: ios-v1.4.2-build${{ github.run_number }}
+          name: 极限运动模拟器 XTREME iOS 未签名 IPA（v3.10.2 手机高画质不再超采样 · build ${{ github.run_number }}）
           body: |
             《极限运动模拟器 XTREME》iOS 版（未签名 IPA，需自签工具安装：AltStore / SideStore / 爱思助手 / TrollStore 等）。
 
-            - 全屏 WKWebView 宿主，离线加载随包内置的单文件 Three.js 游戏《极限运动模拟器 XTREME》v3.10.1（build31）
+            - 全屏 WKWebView 宿主，离线加载随包内置的单文件 Three.js 游戏《极限运动模拟器 XTREME》v3.10.2（build32）
+            - v3.10.2：手机上手动选 4K 电影 / 2K / 1.5K 不再按桌面分辨率超采样，按 ARM 档位上限渲染（高档像素比≤1.75、宽≤1920、阴影 1024）
             - v3.10.1：修复 iPhone / iPad（Apple GPU）被误分到省/中档——iPhone 16 Pro 等苹果设备默认「自动·ARM 高档」；旗舰安卓 GPU + 8 核同样给高档
             - v3.10.0：雪岭原野 / 雪境松林雪地化改名、落星峰 / 白鹿峰 / 望北峰等 6 座可滑雪雪峰、滑翔伞落地直接转滑雪、去掉地平线浅蓝墙带、ARM 中低档开 FXAA + 锐化 + 动态分辨率下限 0.62、翼装极速约 180 km/h
             - 横屏锁定、隐藏状态栏/Home 指示条、防误触缩放、触控控件轻震动反馈、游玩时不锁屏
             - 已写 `CADisableMinimumFrameDurationOnPhone=true`，在 ProMotion 机型上尝试放开 120Hz（能否到 120 取决于 iOS 版本与真机，游戏内右上角 FPS 面板可直接看）
-            - 包内自带网页与安卓版同源：`dist/index.html` md5 `1bed1937013482a2d7ba33d6d6f0a89f`
+            - 包内自带网页与安卓版同源：`dist/index.html` md5 `580d0c5c78cffd2a044bde5e28828e06`
           files: |
             ios/dist/SnowRush-unsigned.ipa
             ios/dist/SnowRush-unsigned.ipa.sha256

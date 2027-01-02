@@ -26,8 +26,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.snowrush.game
         PRODUCT_NAME: SnowRush
-        MARKETING_VERSION: "1.4.1"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "1.4.2"
+        CURRENT_PROJECT_VERSION: "9"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: "NO"
     info:
@@ -35,7 +35,7 @@ targets:
       properties:
         CFBundleDisplayName: 雪境狂飙
         CFBundleName: SnowRush
-        CFBundleShortVersionString: "1.4.1"
+        CFBundleShortVersionString: "1.4.2"
         CFBundleVersion: "7"
         LSRequiresIPhoneOS: true
         UIRequiresFullScreen: true

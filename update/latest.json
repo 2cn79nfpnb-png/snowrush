@@ -1,12 +1,12 @@
 {
-  "versionCode": 31,
-  "versionName": "3.10.1",
-  "apkUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.1/XTREME-v3.10.1-build31.apk",
-  "apkAltUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.1/XTREME-v3.10.1-build31-alt.apk",
-  "sha256": "e4bc5557bd1c566b18f769d95618f2f383cdb34f210ba4019e4ecaa724ce63df",
+  "versionCode": 32,
+  "versionName": "3.10.2",
+  "apkUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.2/XTREME-v3.10.2-build32.apk",
+  "apkAltUrl": "https://github.com/2cn79nfpnb-png/snowrush/releases/download/v3.10.2/XTREME-v3.10.2-build32-alt.apk",
+  "sha256": "6eb78ce642f7ea8883332c5040317685c3ea5f83355e6b31bb4badc6c7632a58",
   "size": 3127103,
-  "notes": "v3.10.1：修复 iPhone / iPad（Apple GPU）被误分到省/中档的问题——iPhone 16 Pro 等苹果设备默认自动·ARM 高档；旗舰安卓 GPU（Adreno 7xx / Immortalis / Xclipse）+ 8 核以上同样给高档。",
+  "notes": "v3.10.2：手机上手动选 4K/2K/1.5K 电影档不再按桌面分辨率超采样——按 ARM 档位上限渲染（iPhone 16 Pro 高档：像素比≤1.75、宽度≤1920、阴影≤1024），修复 iPhone 上 4K 档只有 26 FPS 的问题；Apple GPU 默认自动·ARM 高档。",
   "pageUrl": "https://2cn79nfpnb-png.github.io/snowrush/",
-  "sha256Alt": "9cf3eeb420718be6566ffe93095f339251820b9217fc5802090cd07b665e6f98",
+  "sha256Alt": "675d14d3d0f85e20d3f557a0c33bd1f9d9519db7f536722be02b63c7a736be00",
   "sizeAlt": 3127103
 }
